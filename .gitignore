@@ -31,6 +31,10 @@ dataset/*
 !dataset/.gitkeep
 model/*
 !model/.gitkeep
+!model/reports/
+model/reports/*
+!model/reports/corrected_validation/
+!model/reports/corrected_validation/**
 logs/*
 !logs/.gitkeep
 
