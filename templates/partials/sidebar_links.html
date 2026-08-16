@@ -1,0 +1,12 @@
+<div class="sidebar-inner">
+  <p class="sidebar-label">Security console</p>
+  <nav class="nav flex-column sidebar-nav" aria-label="Primary navigation">
+    <a class="nav-link {% if request.endpoint == 'main.index' %}active{% endif %}" href="{{ url_for('main.index') }}"><span aria-hidden="true">▦</span> Dashboard / Home</a>
+    <a class="nav-link {% if request.endpoint in ['detection.upload_form', 'detection.analyze_audio'] %}active{% endif %}" href="{{ url_for('detection.upload_form') }}"><span aria-hidden="true">⌁</span> Audio Detection</a>
+    <a class="nav-link {% if request.endpoint == 'main.about' %}active{% endif %}" href="{{ url_for('main.about') }}"><span aria-hidden="true">◈</span> About DeepShield</a>
+    <a class="nav-link {% if request.endpoint == 'main.contact' %}active{% endif %}" href="{{ url_for('main.contact') }}"><span aria-hidden="true">◌</span> Security Support</a>
+    <div class="nav-divider" role="separator"></div>
+    <a class="nav-link admin-portal-link {% if request.endpoint and request.endpoint.startswith('admin.') %}active{% endif %}" href="{{ url_for('admin.login') }}"><span aria-hidden="true">◇</span> Admin Portal</a>
+  </nav>
+  <div class="sidebar-card mt-auto"><span class="status-dot"></span><small>Protection status</small><strong>Monitoring ready</strong><p>Secure WAV intake and audit logging are configured.</p></div>
+</div>

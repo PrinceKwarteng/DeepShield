@@ -1,0 +1,1 @@
+"""Admin Security Center blueprint."""

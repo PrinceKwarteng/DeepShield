@@ -1,0 +1,573 @@
+﻿# DeepShield
+
+DeepShield is a Flask web application for detecting deepfake audio attacks in mobile banking workflows. It supports WAV audio upload, preprocessing, feature extraction, machine learning prediction, result storage, automated tests, and model training scripts for classical and deep learning approaches.
+
+## Project Features
+
+- Flask application using the app factory pattern
+- Blueprint-based routing
+- SQLite database with Flask-SQLAlchemy
+- Professional Bootstrap 5 frontend
+- WAV upload workflow
+- Audio preprocessing with librosa
+- Feature extraction for ML models
+- SVM, Random Forest, CNN, and LSTM training modules
+- Joblib model loading for Flask prediction
+- Result history stored in SQLite
+- Automated tests with coverage reporting
+- Rotating application logs
+
+## Requirements
+
+Recommended runtime:
+
+- Python 3.12+ for the Flask app and classical ML models
+- Python 3.11 or 3.12 for TensorFlow/Keras CNN and LSTM training
+- Windows PowerShell, Command Prompt, or a compatible terminal
+- pip
+- virtualenv support through `python -m venv`
+
+Core Python packages are listed in:
+
+```text
+requirements.txt
+```
+
+CNN/LSTM TensorFlow dependencies are listed separately in:
+
+```text
+requirements-cnn.txt
+```
+
+TensorFlow is not currently available for Python 3.14 in this environment. Use Python 3.11 or 3.12 for CNN/LSTM training.
+
+## Installation
+
+From the project parent folder:
+
+```powershell
+cd "C:\Users\MENS TECH\OneDrive\Desktop\RESEARCH METHODOLOGY PROJECT\DeepShield"
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+copy .env.example .env
+```
+
+Verify dependencies:
+
+```powershell
+python -m pip check
+```
+
+Expected result:
+
+```text
+No broken requirements found.
+```
+
+## Environment Configuration
+
+DeepShield reads configuration from `.env` using `python-dotenv`.
+
+Example:
+
+```text
+FLASK_APP=run.py
+FLASK_ENV=development
+FLASK_CONFIG=development
+SECRET_KEY=change-me-in-production
+DATABASE_URL=sqlite:///deepshield.sqlite
+MODEL_PATH=model/deepfake_detector.joblib
+MAX_CONTENT_LENGTH_MB=32
+LOG_LEVEL=INFO
+```
+
+Important paths:
+
+- SQLite database: `instance/deepshield.sqlite`
+- Uploaded audio: `uploads/`
+- Processed uploaded audio: `uploads/processed/`
+- Trained models: `model/`
+- Logs: `logs/deepshield.log`
+- Coverage report: `htmlcov/index.html`
+
+## Running Locally
+
+Initialize the database:
+
+```powershell
+flask --app run.py init-db
+```
+
+Start Flask:
+
+```powershell
+flask --app run.py run
+```
+
+Open:
+
+```text
+http://127.0.0.1:5000
+```
+
+Health check:
+
+```text
+http://127.0.0.1:5000/health
+```
+
+Expected JSON:
+
+```json
+{
+  "service": "DeepShield",
+  "status": "ok"
+}
+```
+
+## Application Workflow
+
+```text
+Upload WAV audio
+↓
+Save original upload
+↓
+Preprocess audio
+↓
+Extract features
+↓
+Load trained model
+↓
+Predict Real or Deepfake
+↓
+Display confidence score
+↓
+Store result in SQLite
+```
+
+The Flask prediction path uses:
+
+```text
+app/services/deepfake_detector.py
+```
+
+The detector expects a trained joblib model at the path configured by `MODEL_PATH`.
+
+## Dataset Setup
+
+Recommended dataset structure:
+
+```text
+dataset/
+|-- raw/
+|   |-- real/
+|   `-- fake/
+|-- processed/
+|   |-- train/
+|   |   |-- real/
+|   |   `-- fake/
+|   |-- validation/
+|   |   |-- real/
+|   |   `-- fake/
+|   `-- test/
+|       |-- real/
+|       `-- fake/
+```
+
+Accepted label folder names include:
+
+- Real audio: `real`, `bonafide`, `bona-fide`, `genuine`, `human`
+- Deepfake audio: `fake`, `deepfake`, `spoof`, `spoofed`, `synthetic`, `generated`
+
+Only WAV files are supported by the upload workflow.
+
+Organize a raw dataset:
+
+```powershell
+python -m scripts.organize_dataset --source dataset/raw --output dataset/processed
+```
+
+Use a custom split:
+
+```powershell
+python -m scripts.organize_dataset --source dataset/raw --output dataset/processed --train-ratio 0.7 --validation-ratio 0.15 --test-ratio 0.15 --clean
+```
+
+## Audio Preprocessing
+
+Preprocess one WAV file:
+
+```powershell
+python -m scripts.preprocess_audio --input dataset/raw/real/sample.wav --output dataset/preprocessed/real/sample.wav
+```
+
+Preprocess a directory:
+
+```powershell
+python -m scripts.preprocess_audio --directory --input dataset/raw --output dataset/preprocessed
+```
+
+The preprocessing pipeline:
+
+- Loads WAV audio
+- Converts to mono
+- Resamples to 16 kHz
+- Normalizes volume
+- Applies lightweight background noise reduction
+- Removes silence
+- Trims clips
+- Saves processed WAV files
+
+Preprocessing modules:
+
+```text
+preprocessing/audio_io.py
+preprocessing/audio_cleaning.py
+preprocessing/audio_features.py
+```
+
+## Feature Extraction
+
+DeepShield extracts:
+
+- MFCC
+- Delta MFCC
+- Delta-Delta MFCC
+- Chroma
+- Zero Crossing Rate
+- RMS Energy
+- Spectral Centroid
+- Spectral Bandwidth
+- Spectral Contrast
+- Spectral Roll-off
+- Mel Spectrogram
+
+Classical models use a flattened feature vector generated by:
+
+```text
+preprocessing/audio_features.py
+```
+
+CNN and LSTM models use Mel spectrogram tensors/sequences.
+
+## Training Models
+
+### Support Vector Machine
+
+Train SVM:
+
+```powershell
+python -m training.train_svm --dataset dataset/processed --model-path model/svm_deepfake_detector.joblib
+```
+
+To use the SVM in Flask prediction, save or copy it to:
+
+```text
+model/deepfake_detector.joblib
+```
+
+or set this in `.env`:
+
+```text
+MODEL_PATH=model/svm_deepfake_detector.joblib
+```
+
+The SVM script prints:
+
+- Accuracy
+- Precision
+- Recall
+- F1
+- Confusion Matrix
+- ROC AUC
+- ROC curve points
+
+It also saves:
+
+- Trained joblib model
+- ROC curve image
+
+### Random Forest
+
+Train Random Forest:
+
+```powershell
+python -m training.train_random_forest --dataset dataset/processed --model-path model/random_forest_deepfake_detector.joblib
+```
+
+The Random Forest script prints standard classification metrics and feature importance.
+
+Use it in Flask by setting:
+
+```text
+MODEL_PATH=model/random_forest_deepfake_detector.joblib
+```
+
+### SVM vs Random Forest Comparison
+
+Compare both models on the same split:
+
+```powershell
+python -m training.compare_models --dataset dataset/processed --report-dir model/reports
+```
+
+Outputs:
+
+```text
+model/reports/model_metrics.csv
+model/reports/random_forest_feature_importance.csv
+model/reports/random_forest_feature_group_importance.csv
+model/reports/svm_comparison_model.joblib
+model/reports/random_forest_comparison_model.joblib
+```
+
+### CNN Model
+
+Use Python 3.11 or 3.12, then install TensorFlow dependencies:
+
+```powershell
+pip install -r requirements-cnn.txt
+```
+
+Train CNN:
+
+```powershell
+python -m training.train_cnn --dataset dataset/processed --model-path model/cnn/cnn_deepfake_detector.keras
+```
+
+CNN outputs:
+
+```text
+model/cnn/cnn_deepfake_detector.keras
+model/cnn/cnn_deepfake_detector.metadata.joblib
+model/cnn/checkpoints/best_cnn_model.keras
+model/cnn/tensorboard/
+model/cnn/graphs/accuracy.png
+model/cnn/graphs/loss.png
+```
+
+### LSTM Model
+
+Use Python 3.11 or 3.12 with TensorFlow installed.
+
+Train LSTM:
+
+```powershell
+python -m training.train_lstm --dataset dataset/processed --model-path model/lstm/lstm_deepfake_detector.keras
+```
+
+LSTM uses Mel spectrogram sequences and includes:
+
+- Training split
+- Validation split
+- Test split
+- Early stopping
+- Model checkpoint
+- TensorBoard logs
+- Accuracy/loss graphs
+- Saved `.keras` model
+
+## Running Flask Prediction
+
+1. Train a model.
+2. Set `MODEL_PATH` in `.env`.
+3. Initialize the database.
+4. Start Flask.
+5. Upload a WAV file at `/detect/`.
+
+Example `.env` for Random Forest:
+
+```text
+MODEL_PATH=model/random_forest_deepfake_detector.joblib
+```
+
+Start the app:
+
+```powershell
+flask --app run.py run
+```
+
+Go to:
+
+```text
+http://127.0.0.1:5000/detect/
+```
+
+The result page displays:
+
+- Real or Deepfake
+- Confidence score
+- Uploaded filename
+- Timestamp
+
+## Admin Dashboard
+
+The project can store detection history in SQLite through `DetectionResult` records. The admin dashboard should display:
+
+- Number of scans
+- Detection history
+- Pie charts using Chart.js
+- Accuracy statistics from model reports
+- Recent uploads
+- System status
+
+If no trained model reports exist yet, dashboard accuracy statistics should show a clear fallback such as `Not available`.
+
+## Testing
+
+Run all tests:
+
+```powershell
+python -m pytest
+```
+
+The project uses `pytest.ini`, so coverage is generated automatically.
+
+Coverage outputs:
+
+```text
+Terminal coverage report
+htmlcov/index.html
+```
+
+Current tested areas include:
+
+- API endpoints
+- Upload validation
+- Valid WAV upload and prediction workflow
+- Model loading
+- Feature extraction
+- Audio preprocessing
+- SVM training helpers
+- Random Forest training helpers
+- CNN support utilities
+- Model comparison utilities
+
+## Coverage Report
+
+Open the HTML coverage report:
+
+```text
+htmlcov/index.html
+```
+
+Current coverage includes application, preprocessing, and training modules. Deep learning modules may show lower coverage on Python 3.14 because TensorFlow is not available for that runtime.
+
+## Troubleshooting
+
+### `No matching distribution found for tensorflow`
+
+Cause: TensorFlow does not support the active Python version.
+
+Fix: Use Python 3.11 or 3.12 for CNN/LSTM training.
+
+### `No trained model artifact was found`
+
+Cause: Flask cannot find the model configured by `MODEL_PATH`.
+
+Fix:
+
+```powershell
+python -m training.train_svm --dataset dataset/processed --model-path model/deepfake_detector.joblib
+```
+
+or update `.env`:
+
+```text
+MODEL_PATH=model/svm_deepfake_detector.joblib
+```
+
+### Upload is rejected
+
+Cause: The upload route accepts WAV files only.
+
+Fix: Convert the audio to `.wav` before uploading.
+
+### `No labeled WAV files found`
+
+Cause: Dataset folders are not named with supported labels or contain no WAV files.
+
+Fix: Use folders such as:
+
+```text
+dataset/raw/real/
+dataset/raw/fake/
+```
+
+Then run:
+
+```powershell
+python -m scripts.organize_dataset --source dataset/raw --output dataset/processed
+```
+
+### Poor model accuracy
+
+Possible causes:
+
+- Dataset is too small
+- Real/fake classes are imbalanced
+- Audio quality differs between classes
+- Train/test split contains speaker leakage
+- Preprocessing is inconsistent
+- Model is overfitting
+
+Recommended fixes:
+
+- Use a larger dataset
+- Balance class counts
+- Keep speakers separated across splits when possible
+- Compare SVM, Random Forest, CNN, and LSTM
+- Use external test data for generalization
+
+### Matplotlib/Tk errors during graph generation
+
+The training scripts use the non-GUI `Agg` backend for graph generation. If a custom script imports matplotlib before DeepShield training modules, configure:
+
+```python
+import matplotlib
+matplotlib.use("Agg")
+```
+
+### Flask database errors
+
+Reinitialize SQLite:
+
+```powershell
+flask --app run.py init-db
+```
+
+The database is stored at:
+
+```text
+instance/deepshield.sqlite
+```
+
+## Future Improvements
+
+Recommended next steps:
+
+- Add real authentication for the admin dashboard
+- Add role-based access control
+- Add upload rate limiting
+- Add antivirus or file safety scanning for uploads
+- Add background task processing for long predictions
+- Add database migrations for production schema changes
+- Add model version tracking
+- Store preprocessing metadata per scan
+- Add confidence calibration reports
+- Add speaker-independent dataset splitting
+- Add external validation on In-The-Wild or ASVspoof data
+- Add Docker support
+- Add CI testing with GitHub Actions
+- Add production deployment guide for Gunicorn/Nginx
+- Add REST API endpoints for programmatic prediction
+- Add explainability reports for model decisions
+
+## Project Status Notes
+
+- Classical ML models run in the current Python 3.14 environment.
+- TensorFlow/Keras CNN and LSTM code is implemented but requires Python 3.11 or 3.12.
+- Flask prediction currently expects a joblib-compatible classical model for direct integration.
+- CNN/LSTM Flask inference should be added separately because `.keras` models require TensorFlow runtime loading.

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="admin-shell">
+  <aside class="admin-nav" aria-label="Security Center navigation">
+    <p class="eyebrow">Admin Security Center</p><h2>DEEP<span>SHIELD</span></h2>
+    <div class="admin-identity"><span class="status-dot"></span><div><small>Security Center</small><strong>Administrator{% if session.get('admin_username') %}: {{ session.get('admin_username') }}{% endif %}</strong></div></div>
+    <nav class="d-grid gap-1 mt-3"><a class="{% if request.endpoint == 'admin.dashboard' %}active{% endif %}" href="{{ url_for('admin.dashboard') }}">Dashboard</a><a class="{% if request.endpoint in ['admin.detections', 'admin.detection_detail'] %}active{% endif %}" href="{{ url_for('admin.detections') }}">Detection History</a><a class="{% if request.endpoint == 'admin.audit_logs' %}active{% endif %}" href="{{ url_for('admin.audit_logs') }}">Security Audit Logs</a><a class="{% if request.endpoint == 'admin.models' %}active{% endif %}" href="{{ url_for('admin.models') }}">Model Information</a><a class="{% if request.endpoint == 'admin.system' %}active{% endif %}" href="{{ url_for('admin.system') }}">System Health</a></nav>
+    <a class="admin-back-link mt-auto" href="{{ url_for('main.index') }}">← Back to DeepShield</a><form method="post" action="{{ url_for('admin.logout') }}"><button class="btn btn-outline-light w-100 mt-3">Logout</button></form>
+  </aside>
+  <section class="admin-content"><nav class="admin-breadcrumb" aria-label="Breadcrumb"><a href="{{ url_for('main.index') }}">DeepShield</a><span>/</span><a href="{{ url_for('admin.dashboard') }}">Security Center</a>{% if request.endpoint in ['admin.detections', 'admin.detection_detail'] %}<span>/</span><a href="{{ url_for('admin.detections') }}">Detection History</a>{% endif %}{% if request.endpoint == 'admin.detection_detail' %}<span>/</span><span>Scan #{{ record.id }}</span>{% endif %}</nav>{% block admin_content %}{% endblock %}</section>
+</div>
+{% endblock %}

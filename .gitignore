@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.pytest-*/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Flask / local config
+.env
+.env.*
+!.env.example
+*.sqlite
+*.db
+instance/*
+!instance/.gitkeep
+logs/*.log*
+
+# Application data
+uploads/*
+!uploads/.gitkeep
+dataset/*
+!dataset/.gitkeep
+model/*
+!model/.gitkeep
+logs/*
+!logs/.gitkeep
+
+# ML/data and private media artifacts
+*.joblib
+*.npy
+*.wav
+*.flac
+*.zip
+
+# Credentials and private keys
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+service-account*.json
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

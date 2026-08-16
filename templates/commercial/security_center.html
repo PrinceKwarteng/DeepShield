@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero compact-hero">
+  <p class="eyebrow">DeepShield Cloud Foundation</p>
+  <h1>DeepShield Security Center</h1>
+  <p>Multimodal fraud intelligence with explicit model availability.</p>
+</section>
+<section class="feature-grid" aria-label="Security modules">
+  <article class="feature-card"><h2>Audio Security</h2><p>Existing WAV and microphone detection workflow preserved.</p><a class="button" href="{{ url_for('detection.upload_form') }}">Audio Scan</a></article>
+  <article class="feature-card"><h2>Video Security</h2><p>API and validation foundation ready. Model not yet available.</p><span class="status">MODEL NOT AVAILABLE</span></article>
+  <article class="feature-card"><h2>Face Verification</h2><p>Authorized 1:1 verification architecture only.</p><span class="status">MODEL NOT AVAILABLE</span></article>
+  <article class="feature-card"><h2>Liveness Check</h2><p>Presentation-attack detection architecture only.</p><span class="status">MODEL NOT AVAILABLE</span></article>
+  <article class="feature-card"><h2>Multimodal Assessment</h2><p>Versioned rule-strategy interface; no production weights assigned.</p><span class="status">NO DATA AVAILABLE</span></article>
+</section>
+{% endblock %}
