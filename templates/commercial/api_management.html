@@ -3,11 +3,23 @@
 {% block title %}API Management | DeepShield{% endblock %}
 {% block breadcrumb_label %}API Management{% endblock %}
 {% block workspace_content %}
+{% set principal = current_principal %}
+{% set mutation_scope_available = principal and (not principal.is_platform_admin or principal.selected_organization_id) %}
+{% set show_revoke_action = mutation_scope_available and can('api_credentials.revoke') %}
 <section class="workspace-view" aria-labelledby="api-title">
   <header class="page-header">
-    <div><p class="eyebrow">Integration operations</p><h1 id="api-title">API Management</h1><p>Registered commercial endpoints, masked credential identifiers, and persisted usage totals. Secret keys are never displayed.</p></div>
+    <div><p class="eyebrow">Integration operations</p><h1 id="api-title">API Management</h1><p>Manage tenant credentials, inspect masked identifiers, and review persisted usage totals. Raw keys are displayed only once at issuance.</p></div>
     {{ status_badge('ROUTES REGISTERED' if api_routes_registered else 'UNAVAILABLE') }}
   </header>
+
+  {% if principal and principal.is_platform_admin and not principal.selected_organization_id %}
+    <div class="notice notice--warning scope-notice" role="status">
+      <div><strong>Platform-wide view is read-only.</strong> Select and audit an organization context before issuing or revoking a tenant credential.</div>
+      <a class="btn btn-secondary" href="{{ url_for('commercial.organizations') }}">Choose an organization</a>
+    </div>
+  {% elif principal %}
+    <div class="notice" role="note"><strong>Active tenant:</strong> {{ principal.tenant_name }}. Credential changes apply only to this organization and are written to the audit log.</div>
+  {% endif %}
 
   <div class="metric-grid" aria-label="Commercial API usage">
     <div class="metric"><span>Detections</span><strong>{{ usage.detections }}</strong><small>Persisted API detection records</small></div>
@@ -16,11 +28,28 @@
     <div class="metric"><span>Registered endpoints</span><strong>{{ endpoints|length }}</strong><small>Base path {{ api_base_path }}</small></div>
   </div>
 
-  <div class="notice" role="note"><strong>Authentication boundary.</strong> Requests use the <code>{{ authentication_header }}</code> header. Route registration and database connectivity are displayed here; they are not an end-to-end API health check. Only masked key prefixes are shown.</div>
+  <div class="notice" role="note"><strong>Authentication boundary.</strong> Requests use the <code>{{ authentication_header }}</code> header. Route registration and database connectivity are displayed here; they are not an end-to-end API health check. Only masked key prefixes are retained in this view.</div>
+
+  {% if can('api_credentials.create') and mutation_scope_available %}
+    <section class="data-panel management-panel" aria-labelledby="create-credential-title">
+      <div class="panel-header"><div><p class="eyebrow">Credential issuance</p><h2 id="create-credential-title">Create API credential</h2></div><span>{{ principal.tenant_name }}</span></div>
+      <p class="panel-note panel-note--lead">The raw key is displayed once after creation. Store it immediately in an approved secret manager.</p>
+      <form class="management-form" method="post" action="{{ url_for('commercial.create_api_credential') }}" data-loading-form>
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <div class="form-field form-field-grow">
+          <label for="new-credential-name">Credential name</label>
+          <input class="form-control" id="new-credential-name" name="name" required maxlength="100" autocomplete="off" placeholder="e.g. Production risk service">
+        </div>
+        <button class="btn btn-primary" type="submit">Issue credential</button>
+      </form>
+    </section>
+  {% elif not can('api_credentials.create') %}
+    <div class="notice" role="note"><strong>View-only access.</strong> Your role can inspect credential records but cannot issue API keys.</div>
+  {% endif %}
 
   <form class="filters" method="get" aria-label="API credential filters">
     <div class="filter-field filter-field-grow"><label for="credential-q">Credential</label><input class="form-control" id="credential-q" name="q" value="{{ credential_filters.q }}" placeholder="Name or key prefix"></div>
-    <div class="filter-field"><label for="credential-org">Organization</label><input class="form-control" id="credential-org" name="organization" value="{{ credential_filters.organization }}" placeholder="Name or slug"></div>
+    {% if principal and principal.is_platform_admin %}<div class="filter-field"><label for="credential-org">Organization</label><input class="form-control" id="credential-org" name="organization" value="{{ credential_filters.organization }}" placeholder="Name or slug"></div>{% endif %}
     <div class="filter-field"><label for="credential-status">Status</label><select class="form-select" id="credential-status" name="status"><option value="">All statuses</option><option value="active" {% if credential_filters.status|lower == 'active' %}selected{% endif %}>Active</option><option value="inactive" {% if credential_filters.status|lower == 'inactive' %}selected{% endif %}>Inactive</option></select></div>
     <button class="btn btn-primary" type="submit">Apply filters</button>
     <a class="btn btn-secondary" href="{{ url_for('commercial.api_management') }}">Clear</a>
@@ -30,7 +59,36 @@
     <section class="data-panel" aria-labelledby="credentials-title">
       <div class="panel-header"><div><p class="eyebrow">Access records</p><h2 id="credentials-title">API credentials</h2></div><span>{{ credential_page.total }} record{{ '' if credential_page.total == 1 else 's' }}</span></div>
       {% if credentials %}
-        <div class="table-scroll"><table class="ds-table"><caption class="visually-hidden">Masked API credential records</caption><thead><tr><th scope="col">Name</th><th scope="col">Organization</th><th scope="col">Masked key</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Last used</th></tr></thead><tbody>{% for credential in credentials %}<tr><td>{{ credential.name }}</td><td>{{ credential.organization_name or ('Organization ' ~ credential.organization_id) }}</td><td><code>{{ credential.masked_key }}</code></td><td>{{ status_badge('ACTIVE' if credential.is_active else 'INACTIVE') }}</td><td><time datetime="{{ credential.created_at.isoformat() }}">{{ credential.created_at.strftime('%Y-%m-%d') }}</time></td><td>{% if credential.last_used_at %}<time datetime="{{ credential.last_used_at.isoformat() }}">{{ credential.last_used_at.strftime('%Y-%m-%d %H:%M') }}</time>{% else %}Never recorded{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+        <div class="table-scroll">
+          <table class="ds-table">
+            <caption class="visually-hidden">Masked API credential records</caption>
+            <thead><tr><th scope="col">Name</th><th scope="col">Organization</th><th scope="col">Masked key</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Last used</th>{% if show_revoke_action %}<th scope="col">Authorized action</th>{% endif %}</tr></thead>
+            <tbody>
+              {% for credential in credentials %}
+                <tr>
+                  <td>{{ credential.name }}</td>
+                  <td>{{ credential.organization_name or ('Organization ' ~ credential.organization_id) }}</td>
+                  <td><code>{{ credential.masked_key }}</code></td>
+                  <td>{{ status_badge('ACTIVE' if credential.is_active else 'INACTIVE') }}</td>
+                  <td><time datetime="{{ credential.created_at.isoformat() }}">{{ credential.created_at.strftime('%Y-%m-%d') }}</time></td>
+                  <td>{% if credential.last_used_at %}<time datetime="{{ credential.last_used_at.isoformat() }}">{{ credential.last_used_at.strftime('%Y-%m-%d %H:%M') }}</time>{% else %}Never recorded{% endif %}</td>
+                  {% if show_revoke_action %}
+                    <td>
+                      {% if credential.is_active %}
+                        <form method="post" action="{{ url_for('commercial.revoke_api_credential', credential_id=credential.id) }}" data-loading-form data-confirm-message="Revoke API credential {{ credential.name }}? Existing integrations using this credential will stop authenticating.">
+                          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                          <button class="btn btn-danger btn-compact" type="submit" aria-label="Revoke API credential {{ credential.name }}">Revoke</button>
+                        </form>
+                      {% else %}
+                        <span class="table-secondary">Already revoked</span>
+                      {% endif %}
+                    </td>
+                  {% endif %}
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
       {% else %}
         <div class="empty-state"><p class="eyebrow">No access records</p><h3>No credentials match these filters</h3><p>No credential secret or placeholder key is generated in this view.</p></div>
       {% endif %}

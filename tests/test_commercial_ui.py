@@ -29,8 +29,10 @@ def commercial_state(app):
 
         user = OrganizationUser(
             organization_id=alpha.id,
+            full_name="Alpha Analyst",
             email="analyst@alpha.test",
-            role="analyst",
+            role="security_analyst",
+            setup_status="active",
         )
         credential, raw_key = ApiCredential.issue(alpha.id, "production")
         audio = CommercialDetection(
@@ -138,6 +140,7 @@ def authenticated_client(client, commercial_state):
     with client.session_transaction() as flask_session:
         flask_session["admin_user_id"] = commercial_state["admin_id"]
         flask_session["admin_username"] = "operator"
+        flask_session["admin_auth_version"] = 1
     return client
 
 
@@ -181,11 +184,11 @@ def test_public_landing_remains_unauthenticated(client):
         "/security-center/settings",
     ],
 )
-def test_operational_pages_require_an_admin_session(client, path):
+def test_operational_pages_require_a_commercial_identity(client, path):
     response = client.get(path)
 
     assert response.status_code == 302
-    assert "/admin/login" in response.headers["Location"]
+    assert "/security-center/login" in response.headers["Location"]
 
 
 @pytest.mark.parametrize(
@@ -257,14 +260,14 @@ def test_unknown_detection_returns_404(authenticated_client, rendered):
     assert authenticated_client.get("/security-center/detections/not-present").status_code == 404
 
 
-def test_investigations_and_rbac_are_explicitly_unavailable(authenticated_client, rendered):
+def test_investigations_are_unavailable_while_rbac_controls_are_active(authenticated_client, rendered):
     authenticated_client.get("/security-center/investigations")
     _, investigations = rendered[-1]
     assert investigations["investigations_available"] is False
 
     authenticated_client.get("/security-center/users")
     _, users = rendered[-1]
-    assert users["rbac_controls_available"] is False
+    assert users["rbac_controls_available"] is True
     assert users["user_rows"][0]["email"] == "analyst@alpha.test"
 
 
@@ -354,14 +357,11 @@ def test_organization_detail_uses_real_counts_and_masked_credentials(
     template_name, context = rendered[-1]
     assert template_name == "commercial/organization_detail.html"
     assert context["organization"].name == "Alpha Bank"
-    assert context["organization_users"] == [
-        {
-            "id": context["organization_users"][0]["id"],
-            "email": "analyst@alpha.test",
-            "role": "analyst",
-            "is_active": True,
-        }
-    ]
+    assert len(context["organization_users"]) == 1
+    organization_user = context["organization_users"][0]
+    assert organization_user["email"] == "analyst@alpha.test"
+    assert organization_user["role"] == "security_analyst"
+    assert organization_user["is_active"] is True
     assert context["detection_summary"]["total"] == 1
     assert context["detection_summary"]["latest_activity"] is not None
     assert context["detection_summary"]["by_media_type"] == {"audio": 1}

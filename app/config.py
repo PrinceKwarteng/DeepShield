@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -37,6 +38,13 @@ class BaseConfig:
     API_KEY_HEADER = "X-API-Key"
     RISK_STRATEGY_VERSION = "rules-v1"
     REQUIRE_SECURE_SECRET = False
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_REFRESH_EACH_REQUEST = True
+    PERMANENT_SESSION_LIFETIME = timedelta(
+        minutes=int(os.getenv("SESSION_LIFETIME_MINUTES", "30"))
+    )
+    WTF_CSRF_ENABLED = True
 
 
 class DevelopmentConfig(BaseConfig):
@@ -54,8 +62,6 @@ class ProductionConfig(BaseConfig):
     DEBUG = False
     TESTING = False
     REQUIRE_SECURE_SECRET = True
-    SESSION_COOKIE_HTTPONLY = True
-    SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = True
 
 
@@ -66,4 +72,7 @@ def config_by_name(config_name: str | None = None) -> type[BaseConfig]:
         "testing": TestingConfig,
         "production": ProductionConfig,
     }
-    return configs.get(env, DevelopmentConfig)
+    try:
+        return configs[env.strip().casefold()]
+    except (AttributeError, KeyError) as error:
+        raise ValueError(f"Unknown Flask configuration profile: {env!r}") from error

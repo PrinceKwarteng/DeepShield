@@ -1,34 +1,69 @@
 {% from "partials/icons.html" import icon %}
 {% set endpoint = request.endpoint or '' %}
+{% set principal = current_principal %}
+{% set scope_return_url = url_for('commercial.users') if endpoint == 'commercial.create_user' else url_for('commercial.api_management') if endpoint == 'commercial.create_api_credential' else request.path %}
 <div class="workspace-nav-wrap">
   <nav class="workspace-nav" aria-label="Product navigation">
     <p class="workspace-nav__label">Overview</p>
-    <a class="workspace-nav__item {{ 'active' if endpoint in ['commercial.overview', 'admin.dashboard'] }}" href="{{ url_for('commercial.overview') }}">{{ icon('overview') }}<span>Overview</span></a>
-    <p class="workspace-nav__label">Fraud intelligence</p>
-    <a class="workspace-nav__item {{ 'active' if endpoint == 'commercial.audio_security' }}" href="{{ url_for('commercial.audio_security') }}">{{ icon('audio') }}<span>Audio Security</span></a>
-    <a class="workspace-nav__item {{ 'active' if endpoint == 'commercial.video_security' }}" href="{{ url_for('commercial.video_security') }}">{{ icon('video') }}<span>Video Security</span><small>Model required</small></a>
-    <a class="workspace-nav__item {{ 'active' if endpoint == 'commercial.identity_security' }}" href="{{ url_for('commercial.identity_security') }}">{{ icon('identity') }}<span>Identity Security</span><small>Model required</small></a>
-    <a class="workspace-nav__item {{ 'active' if endpoint == 'commercial.risk_intelligence' }}" href="{{ url_for('commercial.risk_intelligence') }}">{{ icon('risk') }}<span>Risk Intelligence</span></a>
-    <p class="workspace-nav__label">Operations</p>
-    <a class="workspace-nav__item {{ 'active' if endpoint in ['commercial.detections', 'commercial.detection_detail', 'admin.detections', 'admin.detection_detail'] }}" href="{{ url_for('commercial.detections') }}">{{ icon('detections') }}<span>Detections</span></a>
-    <a class="workspace-nav__item {{ 'active' if endpoint == 'commercial.investigations' }}" href="{{ url_for('commercial.investigations') }}">{{ icon('case') }}<span>Investigations</span><small>Coming soon</small></a>
-    <a class="workspace-nav__item {{ 'active' if endpoint in ['commercial.audit_logs', 'admin.audit_logs'] }}" href="{{ url_for('commercial.audit_logs') }}">{{ icon('audit') }}<span>Audit Logs</span></a>
-    <p class="workspace-nav__label">Platform</p>
-    <a class="workspace-nav__item {{ 'active' if endpoint == 'commercial.api_management' }}" href="{{ url_for('commercial.api_management') }}">{{ icon('api') }}<span>API</span></a>
-    <a class="workspace-nav__item {{ 'active' if endpoint in ['commercial.models', 'admin.models'] }}" href="{{ url_for('commercial.models') }}">{{ icon('models') }}<span>Models</span></a>
-    <a class="workspace-nav__item {{ 'active' if endpoint in ['commercial.system_health', 'admin.system'] }}" href="{{ url_for('commercial.system_health') }}">{{ icon('health') }}<span>System Health</span></a>
-    <p class="workspace-nav__label">Organization</p>
-    <a class="workspace-nav__item {{ 'active' if endpoint == 'commercial.organizations' }}" href="{{ url_for('commercial.organizations') }}">{{ icon('organization') }}<span>Organizations</span></a>
-    <a class="workspace-nav__item {{ 'active' if endpoint == 'commercial.users' }}" href="{{ url_for('commercial.users') }}">{{ icon('users') }}<span>Users &amp; Roles</span></a>
-    <a class="workspace-nav__item {{ 'active' if endpoint == 'commercial.settings' }}" href="{{ url_for('commercial.settings') }}">{{ icon('settings') }}<span>Settings</span></a>
+    <a class="workspace-nav__item {{ 'active' if endpoint in ['commercial.overview', 'admin.dashboard'] }}" {% if endpoint in ['commercial.overview', 'admin.dashboard'] %}aria-current="page"{% endif %} href="{{ url_for('commercial.overview') }}">{{ icon('overview') }}<span>Overview</span></a>
+
+    {% if can('detections.view') %}
+      <p class="workspace-nav__label">Fraud intelligence</p>
+      <a class="workspace-nav__item {{ 'active' if endpoint == 'commercial.audio_security' }}" {% if endpoint == 'commercial.audio_security' %}aria-current="page"{% endif %} href="{{ url_for('commercial.audio_security') }}">{{ icon('audio') }}<span>Audio Security</span></a>
+      <a class="workspace-nav__item {{ 'active' if endpoint == 'commercial.video_security' }}" {% if endpoint == 'commercial.video_security' %}aria-current="page"{% endif %} href="{{ url_for('commercial.video_security') }}">{{ icon('video') }}<span>Video Security</span><small>Model required</small></a>
+      <a class="workspace-nav__item {{ 'active' if endpoint == 'commercial.identity_security' }}" {% if endpoint == 'commercial.identity_security' %}aria-current="page"{% endif %} href="{{ url_for('commercial.identity_security') }}">{{ icon('identity') }}<span>Identity Security</span><small>Model required</small></a>
+      <a class="workspace-nav__item {{ 'active' if endpoint == 'commercial.risk_intelligence' }}" {% if endpoint == 'commercial.risk_intelligence' %}aria-current="page"{% endif %} href="{{ url_for('commercial.risk_intelligence') }}">{{ icon('risk') }}<span>Risk Intelligence</span></a>
+    {% endif %}
+
+    {% if can('detections.view') or can('investigations.view') or can('audit.view') %}
+      <p class="workspace-nav__label">Operations</p>
+      {% if can('detections.view') %}<a class="workspace-nav__item {{ 'active' if endpoint in ['commercial.detections', 'commercial.detection_detail', 'admin.detections', 'admin.detection_detail'] }}" {% if endpoint in ['commercial.detections', 'commercial.detection_detail', 'admin.detections', 'admin.detection_detail'] %}aria-current="page"{% endif %} href="{{ url_for('commercial.detections') }}">{{ icon('detections') }}<span>Detections</span></a>{% endif %}
+      {% if can('investigations.view') %}<a class="workspace-nav__item {{ 'active' if endpoint == 'commercial.investigations' }}" {% if endpoint == 'commercial.investigations' %}aria-current="page"{% endif %} href="{{ url_for('commercial.investigations') }}">{{ icon('case') }}<span>Investigations</span><small>Coming soon</small></a>{% endif %}
+      {% if can('audit.view') %}<a class="workspace-nav__item {{ 'active' if endpoint in ['commercial.audit_logs', 'admin.audit_logs'] }}" {% if endpoint in ['commercial.audit_logs', 'admin.audit_logs'] %}aria-current="page"{% endif %} href="{{ url_for('commercial.audit_logs') }}">{{ icon('audit') }}<span>Audit Logs</span></a>{% endif %}
+    {% endif %}
+
+    {% if can('api_credentials.view') or can('models.view') or can('system_health.view') %}
+      <p class="workspace-nav__label">Platform</p>
+      {% if can('api_credentials.view') %}<a class="workspace-nav__item {{ 'active' if endpoint in ['commercial.api_management', 'commercial.create_api_credential', 'commercial.revoke_api_credential'] }}" {% if endpoint in ['commercial.api_management', 'commercial.create_api_credential', 'commercial.revoke_api_credential'] %}aria-current="page"{% endif %} href="{{ url_for('commercial.api_management') }}">{{ icon('api') }}<span>API</span></a>{% endif %}
+      {% if can('models.view') %}<a class="workspace-nav__item {{ 'active' if endpoint in ['commercial.models', 'commercial.model_detail', 'admin.models'] }}" {% if endpoint in ['commercial.models', 'commercial.model_detail', 'admin.models'] %}aria-current="page"{% endif %} href="{{ url_for('commercial.models') }}">{{ icon('models') }}<span>Models</span></a>{% endif %}
+      {% if can('system_health.view') %}<a class="workspace-nav__item {{ 'active' if endpoint in ['commercial.system_health', 'admin.system'] }}" {% if endpoint in ['commercial.system_health', 'admin.system'] %}aria-current="page"{% endif %} href="{{ url_for('commercial.system_health') }}">{{ icon('health') }}<span>System Health</span></a>{% endif %}
+    {% endif %}
+
+    {% if can('organizations.view_all') or can('users.view') or can('settings.view') %}
+      <p class="workspace-nav__label">Organization</p>
+      {% if can('organizations.view_all') %}<a class="workspace-nav__item {{ 'active' if endpoint in ['commercial.organizations', 'commercial.organization_detail'] }}" {% if endpoint in ['commercial.organizations', 'commercial.organization_detail'] %}aria-current="page"{% endif %} href="{{ url_for('commercial.organizations') }}">{{ icon('organization') }}<span>Organizations</span></a>{% endif %}
+      {% if can('users.view') %}<a class="workspace-nav__item {{ 'active' if endpoint in ['commercial.users', 'commercial.create_user', 'commercial.update_user_role', 'commercial.update_user_status'] }}" {% if endpoint in ['commercial.users', 'commercial.create_user', 'commercial.update_user_role', 'commercial.update_user_status'] %}aria-current="page"{% endif %} href="{{ url_for('commercial.users') }}">{{ icon('users') }}<span>Users &amp; Roles</span></a>{% endif %}
+      {% if can('settings.view') %}<a class="workspace-nav__item {{ 'active' if endpoint == 'commercial.settings' }}" {% if endpoint == 'commercial.settings' %}aria-current="page"{% endif %} href="{{ url_for('commercial.settings') }}">{{ icon('settings') }}<span>Settings</span></a>{% endif %}
+    {% endif %}
   </nav>
 </div>
-<div class="workspace-identity">
-  <p>Platform administration</p>
-  <strong>{{ session.get('admin_username', 'Administrator') }}</strong>
-  <span>Cross-organization scope</span>
-  <div class="workspace-identity__actions">
-    <a href="{{ url_for('main.index') }}">Public site</a>
-    <form method="post" action="{{ url_for('admin.logout') }}"><button type="submit">Sign out</button></form>
+{% if principal %}
+  <div class="workspace-identity">
+    <p>{{ 'Platform administrator' if principal.is_platform_admin else 'Organization account' }}</p>
+    <strong>{{ principal.display_name }}</strong>
+    {% if principal.is_platform_admin %}
+      {% if principal.selected_organization_name %}
+        <span>Selected tenant: {{ principal.selected_organization_name }}</span>
+      {% else %}
+        <span>Platform-wide · all organizations</span>
+      {% endif %}
+    {% else %}
+      <span>{{ principal.organization_name }} · {{ principal.role|replace('_', ' ')|title }}</span>
+    {% endif %}
+    <div class="workspace-identity__actions">
+      <a href="{{ url_for('main.index') }}">Public site</a>
+      {% if not principal.is_platform_admin %}<a href="{{ url_for('commercial.change_password') }}">Change password</a>{% endif %}
+      {% if principal.is_platform_admin and principal.selected_organization_id %}
+        <form method="post" action="{{ url_for('commercial.clear_platform_organization') }}" data-loading-form>
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ scope_return_url }}">
+          <button type="submit">Clear tenant scope</button>
+        </form>
+      {% endif %}
+      <form method="post" action="{{ url_for('admin.logout') if principal.is_platform_admin else url_for('commercial.logout') }}" data-loading-form>
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <button type="submit">Sign out</button>
+      </form>
+    </div>
   </div>
-</div>
+{% endif %}

@@ -3,15 +3,60 @@
 {% block title %}Users and Roles | DeepShield{% endblock %}
 {% block breadcrumb_label %}Users and Roles{% endblock %}
 {% block workspace_content %}
+{% set principal = current_principal %}
+{% set mutation_scope_available = principal and (not principal.is_platform_admin or principal.selected_organization_id) %}
+{% set show_actions = mutation_scope_available and (can('users.assign_roles') or can('users.disable')) %}
 <section class="workspace-view" aria-labelledby="users-title">
-  <header class="page-header"><div><p class="eyebrow">Tenant access directory</p><h1 id="users-title">Users and Roles</h1><p>Read-only organization membership records. Displayed roles are persisted labels, not proof of enforced commercial authorization.</p></div></header>
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">Tenant access directory</p>
+      <h1 id="users-title">Users and Roles</h1>
+      <p>Manage persisted organization memberships within the active tenant boundary. Permissions are enforced by the assigned role.</p>
+    </div>
+    {% if principal %}<span class="status-badge status-badge--neutral">{{ principal.role|replace('_', ' ')|title }}</span>{% endif %}
+  </header>
 
-  {% if not rbac_controls_available %}<div class="notice notice--warning" role="status"><strong>Role administration unavailable.</strong> {{ rbac_unavailable_reason }}</div>{% endif %}
+  {% if principal and principal.is_platform_admin and not principal.selected_organization_id %}
+    <div class="notice notice--warning scope-notice" role="status">
+      <div><strong>Platform-wide view is read-only.</strong> Select and audit an organization context before creating or changing a tenant user.</div>
+      <a class="btn btn-secondary" href="{{ url_for('commercial.organizations') }}">Choose an organization</a>
+    </div>
+  {% elif principal %}
+    <div class="notice" role="note"><strong>Active tenant:</strong> {{ principal.tenant_name }}. User changes apply only to this organization and are written to the audit log.</div>
+  {% endif %}
+
+  {% if can('users.create') and mutation_scope_available %}
+    <section class="data-panel management-panel" aria-labelledby="create-user-title">
+      <div class="panel-header"><div><p class="eyebrow">Account provisioning</p><h2 id="create-user-title">Create organization user</h2></div><span>{{ principal.tenant_name }}</span></div>
+      <p class="panel-note panel-note--lead">DeepShield generates a temporary password after creation. It is displayed once and must be transferred through an approved secure channel.</p>
+      <form class="management-form" method="post" action="{{ url_for('commercial.create_user') }}" data-loading-form>
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <div class="form-field form-field-grow">
+          <label for="new-user-name">Full name</label>
+          <input class="form-control" id="new-user-name" name="full_name" required maxlength="160" autocomplete="off">
+        </div>
+        <div class="form-field form-field-grow">
+          <label for="new-user-email">Email address</label>
+          <input class="form-control" id="new-user-email" name="email" type="email" required maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false">
+        </div>
+        <div class="form-field">
+          <label for="new-user-role">Role</label>
+          <select class="form-select" id="new-user-role" name="role" required>
+            <option value="" selected disabled>Select a role</option>
+            {% for role in organization_roles %}<option value="{{ role }}">{{ role|replace('_', ' ')|title }}</option>{% endfor %}
+          </select>
+        </div>
+        <button class="btn btn-primary" type="submit">Create user</button>
+      </form>
+    </section>
+  {% elif not can('users.create') %}
+    <div class="notice" role="note"><strong>View-only access.</strong> Your role can inspect memberships but cannot create organization users.</div>
+  {% endif %}
 
   <form class="filters" method="get" aria-label="Organization user filters">
-    <div class="filter-field filter-field-grow"><label for="user-q">Email</label><input class="form-control" id="user-q" name="q" value="{{ user_filters.q }}" placeholder="Search email address"></div>
-    <div class="filter-field"><label for="user-org">Organization</label><input class="form-control" id="user-org" name="organization" value="{{ user_filters.organization }}" placeholder="Name or slug"></div>
-    <div class="filter-field"><label for="user-role">Role label</label><input class="form-control" id="user-role" name="role" value="{{ user_filters.role }}" placeholder="e.g. analyst"></div>
+    <div class="filter-field filter-field-grow"><label for="user-q">Name or email</label><input class="form-control" id="user-q" name="q" value="{{ user_filters.q }}" placeholder="Search user directory"></div>
+    {% if principal and principal.is_platform_admin %}<div class="filter-field"><label for="user-org">Organization</label><input class="form-control" id="user-org" name="organization" value="{{ user_filters.organization }}" placeholder="Name or slug"></div>{% endif %}
+    <div class="filter-field"><label for="user-role">Role</label><select class="form-select" id="user-role" name="role"><option value="">All roles</option>{% for role in organization_roles %}<option value="{{ role }}" {% if user_filters.role == role %}selected{% endif %}>{{ role|replace('_', ' ')|title }}</option>{% endfor %}</select></div>
     <div class="filter-field"><label for="user-status">Status</label><select class="form-select" id="user-status" name="status"><option value="">All statuses</option><option value="active" {% if user_filters.status|lower == 'active' %}selected{% endif %}>Active</option><option value="inactive" {% if user_filters.status|lower == 'inactive' %}selected{% endif %}>Inactive</option></select></div>
     <button class="btn btn-primary" type="submit">Apply filters</button>
     <a class="btn btn-secondary" href="{{ url_for('commercial.users') }}">Clear</a>
@@ -20,9 +65,52 @@
   <section class="data-panel" aria-labelledby="user-directory-title">
     <div class="panel-header"><div><p class="eyebrow">Persisted memberships</p><h2 id="user-directory-title">Organization users</h2></div><span>{{ user_page.total }} user{{ '' if user_page.total == 1 else 's' }}</span></div>
     {% if user_rows %}
-      <div class="table-scroll"><table class="ds-table"><caption class="visually-hidden">Organization users matching the selected filters</caption><thead><tr><th scope="col">Email</th><th scope="col">Organization</th><th scope="col">Role label</th><th scope="col">Account status</th></tr></thead><tbody>{% for user in user_rows %}<tr><td>{{ user.email }}</td><td>{{ user.organization_name or ('Organization ' ~ user.organization_id) }}</td><td>{{ user.role|replace('_', ' ')|title }}</td><td>{{ status_badge('ACTIVE' if user.is_active else 'INACTIVE') }}</td></tr>{% endfor %}</tbody></table></div>
+      <div class="table-scroll">
+        <table class="ds-table">
+          <caption class="visually-hidden">Organization users matching the selected filters</caption>
+          <thead><tr><th scope="col">User</th><th scope="col">Organization</th><th scope="col">Role</th><th scope="col">Account status</th><th scope="col">Setup status</th><th scope="col">Last sign-in</th>{% if show_actions %}<th scope="col">Authorized actions</th>{% endif %}</tr></thead>
+          <tbody>
+            {% for user in user_rows %}
+              <tr>
+                <td><strong>{{ user.full_name or user.email }}</strong>{% if user.full_name %}<small class="table-secondary">{{ user.email }}</small>{% endif %}</td>
+                <td>{{ user.organization_name or ('Organization ' ~ user.organization_id) }}</td>
+                <td>{{ user.role|replace('_', ' ')|title }}</td>
+                <td>{{ status_badge('ACTIVE' if user.is_active else 'INACTIVE') }}</td>
+                <td>{{ status_badge(user.setup_status or 'NOT RECORDED') }}</td>
+                <td>{% if user.last_login_at %}<time datetime="{{ user.last_login_at.isoformat() }}">{{ user.last_login_at.strftime('%Y-%m-%d %H:%M') }}</time>{% else %}Never{% endif %}</td>
+                {% if show_actions %}
+                  <td>
+                    {% set is_current_tenant_user = principal.principal_type == 'organization_user' and principal.id == user.id %}
+                    <div class="table-actions">
+                      {% if can('users.assign_roles') and not is_current_tenant_user %}
+                        <form class="inline-management-form" method="post" action="{{ url_for('commercial.update_user_role', user_id=user.id) }}" data-loading-form>
+                          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                          <label class="visually-hidden" for="role-{{ user.id }}">Role for {{ user.email }}</label>
+                          <select class="form-select form-select--compact" id="role-{{ user.id }}" name="role">
+                            {% for role in organization_roles %}<option value="{{ role }}" {% if user.role == role %}selected{% endif %}>{{ role|replace('_', ' ')|title }}</option>{% endfor %}
+                          </select>
+                          <button class="btn btn-secondary btn-compact" type="submit" aria-label="Save role for {{ user.email }}">Save role</button>
+                        </form>
+                      {% endif %}
+                      {% if can('users.disable') and not is_current_tenant_user %}
+                        <form method="post" action="{{ url_for('commercial.update_user_status', user_id=user.id) }}" data-loading-form {% if user.is_active %}data-confirm-message="Disable user {{ user.email }}? This will invalidate active sessions and block sign-in."{% endif %}>
+                          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                          <input type="hidden" name="status" value="{{ 'inactive' if user.is_active else 'active' }}">
+                          <button class="btn {{ 'btn-danger' if user.is_active else 'btn-secondary' }} btn-compact" type="submit" aria-label="{{ 'Disable' if user.is_active else 'Enable' }} user {{ user.email }}">{{ 'Disable' if user.is_active else 'Enable' }} user</button>
+                        </form>
+                      {% elif is_current_tenant_user %}
+                        <span class="table-secondary">Current account</span>
+                      {% endif %}
+                    </div>
+                  </td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     {% else %}
-      <div class="empty-state"><p class="eyebrow">No membership records</p><h3>No users match these filters</h3><p>Change the filters to inspect another part of the organization directory.</p></div>
+      <div class="empty-state"><p class="eyebrow">No membership records</p><h3>No users match these filters</h3><p>Change the filters to inspect another part of the authorized organization directory.</p></div>
     {% endif %}
     {{ pagination(user_page, 'Organization user pages') }}
   </section>

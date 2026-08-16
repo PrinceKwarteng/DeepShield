@@ -7,7 +7,7 @@ from uuid import uuid4
 from flask import Blueprint, current_app, g, jsonify, request
 
 from app.extensions import db
-from app.models import ApiCredential, CommercialAuditLog, CommercialDetection, ModuleAnalysis, RiskAssessment
+from app.models import ApiCredential, CommercialAuditLog, CommercialDetection, ModuleAnalysis, Organization, RiskAssessment
 from app.services.face_verification import FaceVerificationService
 from app.services.audio_detection import AudioDetectionService
 from app.services.liveness import LivenessService
@@ -23,8 +23,21 @@ def api_key_required(view):
     def wrapped(*args, **kwargs):
         raw = request.headers.get(current_app.config["API_KEY_HEADER"], "")
         prefix = raw[:12]
-        credential = ApiCredential.query.filter_by(key_prefix=prefix, is_active=True).first() if raw else None
-        if credential is None or not credential.matches(raw):
+        candidates = (
+            ApiCredential.query.filter_by(key_prefix=prefix, is_active=True).all()
+            if raw
+            else []
+        )
+        credential = next(
+            (candidate for candidate in candidates if candidate.matches(raw)),
+            None,
+        )
+        organization = (
+            db.session.get(Organization, credential.organization_id)
+            if credential is not None
+            else None
+        )
+        if organization is None or not organization.is_active:
             return jsonify(error="UNAUTHORIZED"), 401
         credential.last_used_at = datetime.now(timezone.utc)
         db.session.commit()

@@ -50,6 +50,11 @@ def test_production_rejects_the_default_session_secret(monkeypatch):
         create_app("production")
 
 
+def test_unknown_configuration_profile_fails_closed():
+    with pytest.raises(ValueError, match="Unknown Flask configuration profile"):
+        create_app("prod-typo")
+
+
 def test_detection_requires_audio_file(client):
     response = client.post("/detect/", data={}, follow_redirects=True)
 

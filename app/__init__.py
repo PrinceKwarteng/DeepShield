@@ -36,6 +36,21 @@ def create_app(config_name: str | None = None) -> Flask:
     register_commands(app)
     register_error_handlers(app)
 
+    from app.security.csrf import csrf_token
+    from app.security.rbac import current_principal
+
+    app.jinja_env.globals["csrf_token"] = csrf_token
+    app.jinja_env.globals["can"] = lambda permission: bool(
+        current_principal() and current_principal().can(permission)
+    )
+
+    @app.context_processor
+    def security_context():
+        principal = current_principal()
+        return {
+            "current_principal": principal.to_template_dict() if principal is not None else None
+        }
+
     @app.after_request
     def security_headers(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -50,6 +65,10 @@ def create_app(config_name: str | None = None) -> Flask:
         )
         if app.config.get("ENV") == "production" or not app.debug:
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        if request.path.startswith(("/security-center", "/admin")):
+            response.headers.setdefault("Cache-Control", "no-store, max-age=0")
+            response.headers.setdefault("Pragma", "no-cache")
+            response.headers.setdefault("Vary", "Cookie")
         return response
 
     return app
@@ -90,14 +109,18 @@ def register_commands(app: Flask) -> None:
         """Interactively create the initial administrator account."""
         import click
         from app.models import AdminUser
+        from app.security.passwords import normalize_email, password_policy_errors
         username = click.prompt("Username").strip()
-        email = click.prompt("Email").strip()
+        email = normalize_email(click.prompt("Email"))
         password = click.prompt("Password", hide_input=True, confirmation_prompt=True)
         if not username or not email or not password:
             raise click.ClickException("Username, email, and password must not be empty.")
+        password_errors = password_policy_errors(password)
+        if password_errors:
+            raise click.ClickException(" ".join(password_errors))
         if AdminUser.query.filter((AdminUser.username == username) | (AdminUser.email == email)).first():
             raise click.ClickException("An administrator with that username or email already exists.")
-        user = AdminUser(username=username, email=email)
+        user = AdminUser(username=username, email=email, role="platform_admin")
         user.set_password(password)
         db.session.add(user); db.session.commit()
         click.echo("Administrator created.")
@@ -111,6 +134,8 @@ def register_error_handlers(app: Flask) -> None:
         401: ("Authentication required", "Sign in with an authorized account to continue."),
         403: ("Permission denied", "Your account is not authorized to perform this action."),
         404: ("Page not found", "The requested resource does not exist or is no longer available."),
+        405: ("Method not allowed", "This operation is not available for the requested resource."),
+        409: ("Request conflict", "The submitted change conflicts with existing application state."),
         413: ("Upload too large", "The submitted media exceeds the configured size limit."),
         415: ("Unsupported media type", "Submit a media format supported by this endpoint."),
         422: ("Media could not be validated", "The file content could not be accepted for analysis."),

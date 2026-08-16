@@ -2,7 +2,6 @@ from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
 from time import monotonic
-from urllib.parse import urljoin, urlsplit
 
 import joblib
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, session, url_for
@@ -10,6 +9,9 @@ from sqlalchemy import func
 
 from app.extensions import db
 from app.models import AdminUser, AuditLog, DetectionResult
+from app.security.csrf import csrf_protected
+from app.security.passwords import password_hash_matches
+from app.security.rbac import clear_admin_identity, is_platform_admin_role, safe_next_url
 
 admin_bp = Blueprint("admin", __name__)
 _attempts: dict[str, list[float]] = {}
@@ -23,24 +25,23 @@ def login_required(view):
     def wrapped(*args, **kwargs):
         admin_id = session.get("admin_user_id")
         user = db.session.get(AdminUser, admin_id) if admin_id is not None else None
-        if user is None or not user.is_active or user.role.casefold() != "admin":
-            session.clear(); return redirect(url_for("admin.login", next=request.path))
+        session_version = session.get("admin_auth_version")
+        if (
+            user is None
+            or not user.is_active
+            or not is_platform_admin_role(user.role)
+            or session_version != user.auth_version
+        ):
+            clear_admin_identity(); return redirect(url_for("admin.login", next=request.path))
         return view(*args, **kwargs)
     return wrapped
 
 
 def _safe_next_url(target: str | None) -> str | None:
-    """Accept same-origin HTTP(S) redirects and reject ambiguous backslash URLs."""
-
-    if not target or "\\" in target:
-        return None
-    host = urlsplit(request.host_url)
-    destination = urlsplit(urljoin(request.host_url, target))
-    if destination.scheme not in {"http", "https"} or destination.netloc != host.netloc:
-        return None
-    return target
+    return safe_next_url(target)
 
 @admin_bp.route("/login", methods=["GET", "POST"])
+@csrf_protected
 def login():
     if request.method == "POST":
         ip = request.remote_addr or "unknown"; now = monotonic(); recent = [value for value in _attempts.get(ip, []) if now - value < 300]
@@ -48,14 +49,18 @@ def login():
             flash("Too many login attempts. Try again later.", "error"); return render_template("admin/login.html"), 429
         username = request.form.get("username", "").strip(); password = request.form.get("password", "")
         user = AdminUser.query.filter_by(username=username).first()
+        password_matches = password_hash_matches(
+            user.password_hash if user is not None else None,
+            password,
+        )
         if (
             user is None
             or not user.is_active
-            or user.role.casefold() != "admin"
-            or not user.check_password(password)
+            or not is_platform_admin_role(user.role)
+            or not password_matches
         ):
             _attempts[ip] = recent + [now]; audit("ADMIN_LOGIN_FAILED", "Failed administrator login attempt."); flash("Invalid administrator credentials.", "error"); return render_template("admin/login.html"), 401
-        session.clear(); session["admin_user_id"] = user.id; session["admin_username"] = user.username; user.last_login = datetime.now(timezone.utc); db.session.commit(); audit("ADMIN_LOGIN_SUCCESS", "Administrator login successful.", user.id)
+        session.clear(); session.permanent = True; session["admin_user_id"] = user.id; session["admin_username"] = user.username; session["admin_auth_version"] = user.auth_version; user.last_login = datetime.now(timezone.utc); db.session.commit(); audit("ADMIN_LOGIN_SUCCESS", "Administrator login successful.", user.id)
         return redirect(_safe_next_url(request.args.get("next")) or url_for("admin.dashboard"))
     return render_template("admin/login.html")
 
@@ -109,5 +114,12 @@ def system():
 
 @admin_bp.post("/logout")
 @login_required
+@csrf_protected
 def logout():
-    admin_id = session.get("admin_user_id"); audit("ADMIN_LOGOUT", "Administrator logged out.", admin_id); session.clear(); return redirect(url_for("admin.login"))
+    admin_id = session.get("admin_user_id")
+    user = db.session.get(AdminUser, admin_id) if admin_id is not None else None
+    if user is not None:
+        user.invalidate_sessions()
+    audit("ADMIN_LOGOUT", "Administrator logged out.", admin_id)
+    session.clear()
+    return redirect(url_for("admin.login"))

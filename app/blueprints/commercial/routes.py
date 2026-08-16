@@ -4,12 +4,26 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
+import hashlib
 from pathlib import Path
+import secrets
+from threading import Lock
 
-from flask import Blueprint, current_app, render_template, request, session
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    flash,
+    g,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 from sqlalchemy import and_, func, not_, or_, select
 
-from app.blueprints.admin.routes import login_required
 from app.extensions import db
 from app.models import (
     AdminUser,
@@ -21,6 +35,26 @@ from app.models import (
     Organization,
     OrganizationUser,
     RiskAssessment,
+)
+from app.security.csrf import csrf_protected
+from app.security.passwords import (
+    normalize_email,
+    password_hash_matches,
+    password_policy_errors,
+    valid_email,
+)
+from app.security.rbac import (
+    ORGANIZATION_ROLES,
+    PLATFORM_CONTEXT_KEY,
+    canonical_role,
+    commercial_login_required,
+    current_principal,
+    permission_required,
+    platform_admin_required,
+    record_commercial_event,
+    require_tenant_access,
+    safe_next_url,
+    tenant_scope,
 )
 from app.services.face_verification import FaceVerificationService
 from app.services.liveness import LivenessService
@@ -43,6 +77,15 @@ SENSITIVE_FIELD_MARKERS = (
     "credential",
     "private_key",
 )
+DEFAULT_LOGIN_MAX_ATTEMPTS = 5
+DEFAULT_LOGIN_WINDOW_SECONDS = 300
+DEFAULT_LOGIN_LOCK_SECONDS = 300
+DEFAULT_LOGIN_BUCKET_LIMIT = 2048
+LOGIN_READY_SETUP_STATUSES = {"active", "complete", "completed", "setup_required"}
+# This bounded process-local limiter survives cookie clearing but does not coordinate
+# across multiple worker processes; production deployments still need an external limiter.
+_LOGIN_THROTTLE_BUCKETS: dict[str, dict[str, float | int]] = {}
+_LOGIN_THROTTLE_LOCK = Lock()
 
 
 def _environment_label() -> str:
@@ -57,11 +100,181 @@ def _environment_label() -> str:
 
 
 def _current_admin() -> dict | None:
-    admin_id = session.get("admin_user_id")
-    user = db.session.get(AdminUser, admin_id) if admin_id is not None else None
-    if user is None:
+    """Compatibility context for templates that predate commercial principals."""
+
+    principal = current_principal()
+    if principal is None:
         return None
-    return {"id": user.id, "username": user.username, "email": user.email, "role": user.role}
+    return {
+        "id": principal.id,
+        "username": principal.display_name,
+        "email": principal.email,
+        "role": principal.role,
+    }
+
+
+def _visible_organizations(principal=None) -> list[Organization]:
+    identity = principal or current_principal()
+    if identity is None:
+        return []
+    query = Organization.query.filter(Organization.is_active.is_(True)).order_by(
+        Organization.name.asc(), Organization.id.asc()
+    )
+    if not identity.is_platform_admin:
+        return query.filter(Organization.id == identity.organization_id).all()
+    if identity.tenant_id is not None:
+        return query.filter(Organization.id == identity.tenant_id).all()
+    return query.all()
+
+
+def _organization_options(principal=None) -> list[dict]:
+    identity = principal or current_principal()
+    if identity is None:
+        return []
+    query = Organization.query.filter(Organization.is_active.is_(True))
+    if not identity.is_platform_admin:
+        query = query.filter(Organization.id == identity.organization_id)
+    return [
+        {
+            "id": organization.id,
+            "name": organization.name,
+            "slug": organization.slug,
+            "is_active": organization.is_active,
+        }
+        for organization in query.order_by(Organization.name.asc(), Organization.id.asc()).all()
+    ]
+
+
+def _active_mutation_organization(principal=None) -> Organization:
+    """Resolve mutation tenancy from the authenticated principal, never form data."""
+
+    identity = principal or current_principal()
+    if identity is None:
+        abort(401)
+    organization_id = identity.tenant_id
+    if organization_id is None:
+        abort(400, description="Select an active organization before making this change.")
+    organization = db.session.get(Organization, organization_id)
+    if organization is None or not organization.is_active:
+        abort(404)
+    require_tenant_access(organization.id, identity)
+    return organization
+
+
+def _no_store_response(body, status: int = 200):
+    response = make_response(body, status)
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
+def _invalidate_principal_cache() -> None:
+    """Force identity re-resolution after this request changes session identity state."""
+
+    g.pop("commercial_principal", None)
+
+
+def _login_limits() -> tuple[int, int, int, int]:
+    max_attempts = max(
+        int(current_app.config.get("COMMERCIAL_LOGIN_MAX_ATTEMPTS", DEFAULT_LOGIN_MAX_ATTEMPTS)),
+        1,
+    )
+    window_seconds = max(
+        int(current_app.config.get("COMMERCIAL_LOGIN_WINDOW_SECONDS", DEFAULT_LOGIN_WINDOW_SECONDS)),
+        1,
+    )
+    lock_seconds = max(
+        int(current_app.config.get("COMMERCIAL_LOGIN_LOCK_SECONDS", DEFAULT_LOGIN_LOCK_SECONDS)),
+        1,
+    )
+    bucket_limit = max(
+        int(current_app.config.get("COMMERCIAL_LOGIN_BUCKET_LIMIT", DEFAULT_LOGIN_BUCKET_LIMIT)),
+        32,
+    )
+    return max_attempts, window_seconds, lock_seconds, bucket_limit
+
+
+def _login_throttle_key(organization_slug: str, email: str) -> str:
+    source = request.remote_addr or "unknown"
+    app_identity = id(current_app._get_current_object())
+    material = f"{app_identity}\0{source}\0{organization_slug}\0{email}".encode(
+        "utf-8", errors="replace"
+    )
+    return hashlib.sha256(material).hexdigest()
+
+
+def _prune_login_buckets(now_timestamp: float, bucket_limit: int, retention: int) -> None:
+    stale_keys = [
+        key
+        for key, bucket in _LOGIN_THROTTLE_BUCKETS.items()
+        if now_timestamp - float(bucket.get("last_seen", 0)) > retention
+        and float(bucket.get("locked_until", 0)) <= now_timestamp
+    ]
+    for key in stale_keys:
+        _LOGIN_THROTTLE_BUCKETS.pop(key, None)
+    overflow = len(_LOGIN_THROTTLE_BUCKETS) - bucket_limit
+    if overflow > 0:
+        oldest = sorted(
+            _LOGIN_THROTTLE_BUCKETS,
+            key=lambda item: float(_LOGIN_THROTTLE_BUCKETS[item].get("last_seen", 0)),
+        )[:overflow]
+        for key in oldest:
+            _LOGIN_THROTTLE_BUCKETS.pop(key, None)
+
+
+def _login_is_throttled(key: str, now_timestamp: float) -> bool:
+    _, window_seconds, lock_seconds, bucket_limit = _login_limits()
+    with _LOGIN_THROTTLE_LOCK:
+        _prune_login_buckets(
+            now_timestamp,
+            bucket_limit,
+            max(window_seconds, lock_seconds) * 2,
+        )
+        bucket = _LOGIN_THROTTLE_BUCKETS.get(key)
+        if bucket is None:
+            return False
+        bucket["last_seen"] = now_timestamp
+        return float(bucket.get("locked_until", 0)) > now_timestamp
+
+
+def _record_login_failure(key: str, now_timestamp: float) -> None:
+    max_attempts, window_seconds, lock_seconds, bucket_limit = _login_limits()
+    with _LOGIN_THROTTLE_LOCK:
+        _prune_login_buckets(
+            now_timestamp,
+            bucket_limit,
+            max(window_seconds, lock_seconds) * 2,
+        )
+        bucket = _LOGIN_THROTTLE_BUCKETS.get(key)
+        if bucket is None and len(_LOGIN_THROTTLE_BUCKETS) >= bucket_limit:
+            oldest_key = min(
+                _LOGIN_THROTTLE_BUCKETS,
+                key=lambda item: float(_LOGIN_THROTTLE_BUCKETS[item].get("last_seen", 0)),
+            )
+            _LOGIN_THROTTLE_BUCKETS.pop(oldest_key, None)
+        if bucket is None or now_timestamp - float(bucket.get("started", 0)) > window_seconds:
+            bucket = {
+                "started": now_timestamp,
+                "count": 0,
+                "locked_until": 0,
+                "last_seen": now_timestamp,
+            }
+            _LOGIN_THROTTLE_BUCKETS[key] = bucket
+        bucket["count"] = int(bucket.get("count", 0)) + 1
+        bucket["last_seen"] = now_timestamp
+        if int(bucket["count"]) >= max_attempts:
+            bucket["locked_until"] = now_timestamp + lock_seconds
+
+
+def _clear_login_throttle(key: str) -> None:
+    with _LOGIN_THROTTLE_LOCK:
+        _LOGIN_THROTTLE_BUCKETS.pop(key, None)
+
+
+def _temporary_password() -> str:
+    """Generate a policy-compliant one-time password without persisting plaintext."""
+
+    return f"Ds7!{secrets.token_urlsafe(24)}"
 
 
 def _pagination_args(default_per_page: int = DEFAULT_PAGE_SIZE) -> tuple[int, int]:
@@ -165,21 +378,20 @@ def _registered_models() -> tuple[dict[str, ModelVersion], dict[str, ModelVersio
     return latest, deployed
 
 
-def _last_module_activity() -> dict[str, datetime]:
-    rows = (
-        db.session.query(ModuleAnalysis.module_type, func.max(CommercialDetection.created_at))
-        .join(CommercialDetection, CommercialDetection.id == ModuleAnalysis.detection_id)
-        .group_by(ModuleAnalysis.module_type)
-        .all()
-    )
+def _last_module_activity(principal=None) -> dict[str, datetime]:
+    query = db.session.query(
+        ModuleAnalysis.module_type, func.max(CommercialDetection.created_at)
+    ).join(CommercialDetection, CommercialDetection.id == ModuleAnalysis.detection_id)
+    query = tenant_scope(query, CommercialDetection.organization_id, principal)
+    rows = query.group_by(ModuleAnalysis.module_type).all()
     return dict(rows)
 
 
-def _module_statuses() -> dict[str, dict]:
+def _module_statuses(principal=None) -> dict[str, dict]:
     """Use service contracts, registry records, and the configured artifact path."""
 
     latest, deployed = _registered_models()
-    activity = _last_module_activity()
+    activity = _last_module_activity(principal)
     audio_artifact = Path(current_app.config["MODEL_PATH"])
     audio_model = deployed.get("audio") or latest.get("audio")
     if not audio_artifact.is_file():
@@ -227,12 +439,16 @@ def _module_statuses() -> dict[str, dict]:
 
 
 def _shared_context(active_section: str, page_title: str) -> dict:
+    principal = current_principal()
     return {
         "active_section": active_section,
         "page_title": page_title,
         "environment_label": _environment_label(),
+        "current_principal": principal.to_template_dict() if principal is not None else None,
         "current_admin": _current_admin(),
-        "module_statuses": _module_statuses(),
+        "available_organizations": _organization_options(principal),
+        "organization_roles": ORGANIZATION_ROLES,
+        "module_statuses": _module_statuses(principal),
     }
 
 
@@ -255,10 +471,13 @@ def _detection_filters() -> dict[str, str]:
 
 
 def _filtered_detection_query(
-    *, fixed_media_type: str | None = None, module_types: tuple[str, ...] | None = None
+    *,
+    fixed_media_type: str | None = None,
+    module_types: tuple[str, ...] | None = None,
+    principal=None,
 ):
     filters = _detection_filters()
-    query = CommercialDetection.query
+    query = tenant_scope(CommercialDetection.query, CommercialDetection.organization_id, principal)
     if fixed_media_type:
         query = query.filter(CommercialDetection.media_type == fixed_media_type)
     elif filters["media"]:
@@ -361,10 +580,10 @@ def _detection_rows(scans: list[CommercialDetection]) -> list[dict]:
 
 def _paginated_detection_context(
     *, default_per_page: int = DEFAULT_PAGE_SIZE, fixed_media_type: str | None = None,
-    module_types: tuple[str, ...] | None = None
+    module_types: tuple[str, ...] | None = None, principal=None
 ) -> dict:
     query, filters = _filtered_detection_query(
-        fixed_media_type=fixed_media_type, module_types=module_types
+        fixed_media_type=fixed_media_type, module_types=module_types, principal=principal
     )
     page, per_page = _pagination_args(default_per_page)
     pagination = query.paginate(page=page, per_page=per_page, error_out=False)
@@ -375,7 +594,7 @@ def _paginated_detection_context(
     }
 
 
-def _risk_distribution() -> dict[str, int]:
+def _risk_distribution(principal=None) -> dict[str, int]:
     distribution = {
         "CRITICAL": 0,
         "HIGH": 0,
@@ -384,21 +603,26 @@ def _risk_distribution() -> dict[str, int]:
         "REVIEW_REQUIRED": 0,
         "INSUFFICIENT_EVIDENCE": 0,
     }
-    rows = db.session.query(
+    query = db.session.query(
         RiskAssessment.level, RiskAssessment.status, func.count(RiskAssessment.id)
-    ).group_by(RiskAssessment.level, RiskAssessment.status).all()
+    ).join(CommercialDetection, CommercialDetection.id == RiskAssessment.detection_id)
+    query = tenant_scope(query, CommercialDetection.organization_id, principal)
+    rows = query.group_by(RiskAssessment.level, RiskAssessment.status).all()
     for level, status, count in rows:
         key = level or status or "INSUFFICIENT_EVIDENCE"
         distribution[key] = distribution.get(key, 0) + count
     return distribution
 
 
-def _threat_activity(days: int = 14) -> list[dict]:
+def _threat_activity(days: int = 14, principal=None) -> list[dict]:
     today = datetime.now(timezone.utc).date()
     start = today - timedelta(days=days - 1)
+    query = db.session.query(
+        func.date(CommercialDetection.created_at), func.count(CommercialDetection.id)
+    )
+    query = tenant_scope(query, CommercialDetection.organization_id, principal)
     rows = (
-        db.session.query(func.date(CommercialDetection.created_at), func.count(CommercialDetection.id))
-        .filter(CommercialDetection.created_at >= datetime.combine(start, time.min))
+        query.filter(CommercialDetection.created_at >= datetime.combine(start, time.min))
         .group_by(func.date(CommercialDetection.created_at))
         .all()
     )
@@ -455,6 +679,176 @@ def _health_services(module_statuses: dict[str, dict] | None = None) -> list[dic
     ]
 
 
+@commercial_bp.route("/login", methods=["GET", "POST"])
+@csrf_protected
+def login():
+    principal = current_principal()
+    if principal is not None:
+        destination = "commercial.change_password" if principal.setup_required else "commercial.overview"
+        return redirect(url_for(destination))
+
+    requested_next = request.values.get("next", "")
+    next_url = safe_next_url(requested_next)
+    organization_slug = request.form.get(
+        "organization_slug", request.form.get("organization", "")
+    ).strip().casefold()
+    email = normalize_email(request.form.get("email", ""))
+    error = None
+    status_code = 200
+
+    if request.method == "POST":
+        now = datetime.now(timezone.utc)
+        throttle_key = _login_throttle_key(organization_slug, email)
+        if _login_is_throttled(throttle_key, now.timestamp()):
+            record_commercial_event(
+                "COMMERCIAL_LOGIN_FAILED",
+                actor_type="anonymous",
+                resource_type="authentication",
+                resource_id="throttled",
+            )
+            db.session.commit()
+            error = "Unable to sign in with those credentials."
+            status_code = 429
+        else:
+            organization = Organization.query.filter(
+                func.lower(Organization.slug) == organization_slug
+            ).first()
+            user = None
+            if organization is not None:
+                user = OrganizationUser.query.filter(
+                    OrganizationUser.organization_id == organization.id,
+                    func.lower(OrganizationUser.email) == email,
+                ).first()
+            password_matches = password_hash_matches(
+                user.password_hash if user is not None else None,
+                request.form.get("password", ""),
+            )
+            valid_login = bool(
+                organization is not None
+                and organization.is_active
+                and user is not None
+                and user.is_active
+                and canonical_role(user.role) in ORGANIZATION_ROLES
+                and user.setup_status.strip().casefold() in LOGIN_READY_SETUP_STATUSES
+                and password_matches
+            )
+            if not valid_login:
+                _record_login_failure(throttle_key, now.timestamp())
+                record_commercial_event(
+                    "COMMERCIAL_LOGIN_FAILED",
+                    organization_id=organization.id if organization is not None else None,
+                    actor_type="anonymous",
+                    resource_type="authentication",
+                )
+                db.session.commit()
+                error = "Unable to sign in with those credentials."
+                status_code = 401
+            else:
+                _clear_login_throttle(throttle_key)
+                session.clear()
+                session["commercial_user_id"] = user.id
+                session["commercial_auth_version"] = user.auth_version
+                session.permanent = True
+                _invalidate_principal_cache()
+                user.last_login_at = now
+                record_commercial_event(
+                    "COMMERCIAL_LOGIN_SUCCESS",
+                    organization_id=organization.id,
+                    actor_type="organization_user",
+                    actor_id=str(user.id),
+                    resource_type="authentication",
+                    resource_id=str(user.id),
+                )
+                db.session.commit()
+                if user.setup_status.strip().casefold() == "setup_required":
+                    return redirect(url_for("commercial.change_password"))
+                return redirect(next_url or url_for("commercial.overview"))
+
+    body = render_template(
+        "commercial/login.html",
+        error=error,
+        organization_slug=organization_slug,
+        email=email,
+        next_url=next_url or "",
+        environment_label=_environment_label(),
+    )
+    return _no_store_response(body, status_code)
+
+
+@commercial_bp.post("/logout")
+@commercial_login_required
+@csrf_protected
+def logout():
+    principal = current_principal()
+    try:
+        if principal.principal_type == "organization_user":
+            identity = db.session.get(OrganizationUser, principal.id)
+        else:
+            identity = db.session.get(AdminUser, principal.id)
+        if identity is not None:
+            identity.invalidate_sessions()
+        record_commercial_event(
+            "COMMERCIAL_LOGOUT",
+            principal=principal,
+            resource_type="authentication",
+            resource_id=str(principal.id),
+        )
+        db.session.commit()
+    finally:
+        session.clear()
+        _invalidate_principal_cache()
+    return redirect(url_for("commercial.login"))
+
+
+@commercial_bp.route("/change-password", methods=["GET", "POST"])
+@commercial_login_required
+@csrf_protected
+def change_password():
+    principal = current_principal()
+    if principal is None or principal.principal_type != "organization_user":
+        abort(403)
+    user = db.session.get(OrganizationUser, principal.id)
+    if user is None:
+        abort(404)
+
+    errors: list[str] = []
+    if request.method == "POST":
+        current_password = request.form.get("current_password", "")
+        new_password = request.form.get("new_password", request.form.get("password", ""))
+        confirmation = request.form.get("confirm_password", "")
+        if not user.check_password(current_password):
+            errors.append("The current password is incorrect.")
+        errors.extend(password_policy_errors(new_password))
+        if new_password != confirmation:
+            errors.append("The new password and confirmation do not match.")
+        if current_password and new_password == current_password:
+            errors.append("The new password must differ from the current password.")
+        if not errors:
+            user.set_password(new_password)
+            user.setup_status = "active"
+            session["commercial_auth_version"] = user.auth_version
+            _invalidate_principal_cache()
+            record_commercial_event(
+                "COMMERCIAL_PASSWORD_CHANGED",
+                organization_id=user.organization_id,
+                principal=principal,
+                resource_type="organization_user",
+                resource_id=str(user.id),
+            )
+            db.session.commit()
+            flash("Password updated.", "success")
+            return redirect(url_for("commercial.overview"))
+
+    body = _render(
+        "commercial/change_password.html",
+        active_section="settings",
+        page_title="Change Password",
+        errors=errors,
+        setup_required=principal.setup_required,
+    )
+    return _no_store_response(body, 400 if errors else 200)
+
+
 @commercial_bp.get("/")
 def security_center():
     """Safe public landing; operational data begins at the protected overview."""
@@ -467,48 +861,58 @@ def security_center():
 
 
 @commercial_bp.get("/overview")
-@login_required
+@permission_required("detections.view")
 def overview():
+    principal = current_principal()
+    detection_query = tenant_scope(
+        CommercialDetection.query, CommercialDetection.organization_id, principal
+    )
+    risk_query = RiskAssessment.query.join(
+        CommercialDetection, CommercialDetection.id == RiskAssessment.detection_id
+    )
+    risk_query = tenant_scope(risk_query, CommercialDetection.organization_id, principal)
     metrics = {
-        "critical_events": RiskAssessment.query.filter(
+        "critical_events": risk_query.filter(
             func.upper(RiskAssessment.level) == "CRITICAL"
         ).count(),
-        "review_required": RiskAssessment.query.filter(
+        "review_required": risk_query.filter(
             or_(
                 func.upper(RiskAssessment.level) == "REVIEW_REQUIRED",
                 func.upper(RiskAssessment.status) == "INSUFFICIENT_EVIDENCE",
             )
         ).count(),
-        "completed_scans": CommercialDetection.query.filter(
+        "completed_scans": detection_query.filter(
             func.upper(CommercialDetection.status) == "COMPLETED"
         ).count(),
-        "detection_volume": CommercialDetection.query.count(),
+        "detection_volume": detection_query.count(),
     }
-    recent = CommercialDetection.query.order_by(
+    recent = detection_query.order_by(
         CommercialDetection.created_at.desc(), CommercialDetection.id.desc()
     ).limit(8).all()
-    organizations = Organization.query.order_by(Organization.name.asc()).all()
-    modules = _module_statuses()
+    organizations = _visible_organizations(principal)
+    modules = _module_statuses(principal)
     return _render(
         "commercial/overview.html",
         active_section="overview",
         page_title="Security Overview",
         overview_metrics=metrics,
-        threat_activity=_threat_activity(),
-        risk_distribution=_risk_distribution(),
+        threat_activity=_threat_activity(principal=principal),
+        risk_distribution=_risk_distribution(principal),
         recent_detections=_detection_rows(recent),
         organizations=organizations,
         organization_scope=organizations[0] if len(organizations) == 1 else None,
-        health_services=_health_services(modules),
+        health_services=_health_services(modules) if principal.can("system_health.view") else [],
+        health_services_available=principal.can("system_health.view"),
         module_statuses=modules,
         last_updated=datetime.now(timezone.utc),
     )
 
 
 @commercial_bp.get("/audio")
-@login_required
+@permission_required("detections.view")
 def audio_security():
-    audio_status = _module_statuses()["audio"]
+    principal = current_principal()
+    audio_status = _module_statuses(principal)["audio"]
     return _render(
         "commercial/audio.html",
         active_section="audio",
@@ -526,13 +930,16 @@ def audio_security():
             "Model Inference",
             "Risk Assessment",
         ),
-        **_paginated_detection_context(default_per_page=8, fixed_media_type="audio"),
+        **_paginated_detection_context(
+            default_per_page=8, fixed_media_type="audio", principal=principal
+        ),
     )
 
 
 @commercial_bp.get("/video")
-@login_required
+@permission_required("detections.view")
 def video_security():
+    principal = current_principal()
     service_state = VideoDetectionService().analyze()
     return _render(
         "commercial/video.html",
@@ -544,13 +951,16 @@ def video_security():
         maximum_upload_bytes=current_app.config["VIDEO_MAX_CONTENT_LENGTH"],
         maximum_duration_seconds=current_app.config["VIDEO_MAX_DURATION_SECONDS"],
         api_endpoint="/api/v1/video/detect",
-        **_paginated_detection_context(default_per_page=8, fixed_media_type="video"),
+        **_paginated_detection_context(
+            default_per_page=8, fixed_media_type="video", principal=principal
+        ),
     )
 
 
 @commercial_bp.get("/identity")
-@login_required
+@permission_required("detections.view")
 def identity_security():
+    principal = current_principal()
     face_state = FaceVerificationService().verify()
     liveness_state = LivenessService().check()
     return _render(
@@ -561,14 +971,17 @@ def identity_security():
         liveness=liveness_state.to_dict(),
         identification_supported=False,
         **_paginated_detection_context(
-            default_per_page=8, module_types=("face_verification", "liveness")
+            default_per_page=8,
+            module_types=("face_verification", "liveness"),
+            principal=principal,
         ),
     )
 
 
 @commercial_bp.get("/risk")
-@login_required
+@permission_required("detections.view")
 def risk_intelligence():
+    principal = current_principal()
     filters = {
         "q": request.args.get("q", "").strip(),
         "level": request.args.get("level", "").strip(),
@@ -580,6 +993,7 @@ def risk_intelligence():
     query = RiskAssessment.query.join(
         CommercialDetection, CommercialDetection.id == RiskAssessment.detection_id
     )
+    query = tenant_scope(query, CommercialDetection.organization_id, principal)
     if filters["q"]:
         query = query.filter(CommercialDetection.scan_id.ilike(f"%{filters['q']}%"))
     if filters["level"]:
@@ -613,7 +1027,7 @@ def risk_intelligence():
         active_section="risk",
         page_title="Risk Intelligence",
         risk_strategy_version=current_app.config["RISK_STRATEGY_VERSION"],
-        risk_distribution=_risk_distribution(),
+        risk_distribution=_risk_distribution(principal),
         risk_page=pagination,
         risk_rows=rows,
         risk_filters=filters,
@@ -621,27 +1035,35 @@ def risk_intelligence():
 
 
 @commercial_bp.get("/detections")
-@login_required
+@permission_required("detections.view")
 def detections():
+    principal = current_principal()
     return _render(
         "commercial/detections.html",
         active_section="detections",
         page_title="Detection History",
-        **_paginated_detection_context(),
+        **_paginated_detection_context(principal=principal),
     )
 
 
 @commercial_bp.get("/detections/<scan_id>")
-@login_required
+@permission_required("detections.view")
 def detection_detail(scan_id: str):
-    detection = CommercialDetection.query.filter_by(scan_id=scan_id).first_or_404()
+    principal = current_principal()
+    detection_query = tenant_scope(
+        CommercialDetection.query, CommercialDetection.organization_id, principal
+    )
+    detection = detection_query.filter_by(scan_id=scan_id).first_or_404()
+    require_tenant_access(detection.organization_id, principal)
     analyses = ModuleAnalysis.query.filter_by(detection_id=detection.id).order_by(
         ModuleAnalysis.id.asc()
     ).all()
     assessment = RiskAssessment.query.filter_by(detection_id=detection.id).first()
     organization = db.session.get(Organization, detection.organization_id)
     audit_events = CommercialAuditLog.query.filter_by(
-        resource_type="detection", resource_id=detection.scan_id
+        organization_id=detection.organization_id,
+        resource_type="detection",
+        resource_id=detection.scan_id,
     ).order_by(CommercialAuditLog.created_at.asc(), CommercialAuditLog.id.asc()).all()
     model_references = [
         and_(
@@ -702,7 +1124,7 @@ def detection_detail(scan_id: str):
 
 
 @commercial_bp.get("/investigations")
-@login_required
+@permission_required("investigations.view")
 def investigations():
     return _render(
         "commercial/investigations.html",
@@ -714,8 +1136,9 @@ def investigations():
 
 
 @commercial_bp.get("/audit-logs")
-@login_required
+@permission_required("audit.view")
 def audit_logs():
+    principal = current_principal()
     filters = {
         "event": request.args.get("event", request.args.get("event_type", "")).strip(),
         "actor": request.args.get("actor", "").strip(),
@@ -725,7 +1148,7 @@ def audit_logs():
         "date_from": request.args.get("date_from", "").strip(),
         "date_to": request.args.get("date_to", "").strip(),
     }
-    query = CommercialAuditLog.query
+    query = tenant_scope(CommercialAuditLog.query, CommercialAuditLog.organization_id, principal)
     if filters["event"]:
         query = query.filter(CommercialAuditLog.event_type.ilike(f"%{filters['event']}%"))
     if filters["actor"]:
@@ -790,14 +1213,15 @@ def audit_logs():
 
 
 @commercial_bp.get("/api-management")
-@login_required
+@permission_required("api_credentials.view")
 def api_management():
+    principal = current_principal()
     filters = {
         "q": request.args.get("q", "").strip(),
         "organization": request.args.get("organization", "").strip(),
         "status": request.args.get("status", "").strip(),
     }
-    query = ApiCredential.query
+    query = tenant_scope(ApiCredential.query, ApiCredential.organization_id, principal)
     if filters["q"]:
         pattern = f"%{filters['q']}%"
         query = query.filter(or_(ApiCredential.name.ilike(pattern), ApiCredential.key_prefix.ilike(pattern)))
@@ -828,7 +1252,7 @@ def api_management():
             "organization_id": credential.organization_id,
             "organization_name": organizations[credential.organization_id].name if credential.organization_id in organizations else None,
             "name": credential.name,
-            "masked_key": f"{credential.key_prefix}…",
+            "masked_key": f"{credential.key_prefix}\u2026",
             "is_active": credential.is_active,
             "created_at": credential.created_at,
             "last_used_at": credential.last_used_at,
@@ -854,15 +1278,97 @@ def api_management():
         credentials=credentials,
         credential_filters=filters,
         usage={
-            "detections": CommercialDetection.query.count(),
-            "audit_events": CommercialAuditLog.query.count(),
-            "active_credentials": ApiCredential.query.filter_by(is_active=True).count(),
+            "detections": tenant_scope(
+                CommercialDetection.query, CommercialDetection.organization_id, principal
+            ).count(),
+            "audit_events": tenant_scope(
+                CommercialAuditLog.query, CommercialAuditLog.organization_id, principal
+            ).count(),
+            "active_credentials": tenant_scope(
+                ApiCredential.query, ApiCredential.organization_id, principal
+            ).filter(ApiCredential.is_active.is_(True)).count(),
         },
+        can_create_credentials=principal.can("api_credentials.create"),
+        can_revoke_credentials=principal.can("api_credentials.revoke"),
     )
 
 
+@commercial_bp.post("/api-management/credentials/create")
+@permission_required("api_credentials.create")
+@csrf_protected
+def create_api_credential():
+    principal = current_principal()
+    organization = _active_mutation_organization(principal)
+    name = request.form.get("name", "").strip()
+    if not name or len(name) > 100:
+        abort(400, description="Credential name must contain between 1 and 100 characters.")
+    credential, raw_api_key = ApiCredential.issue(organization.id, name)
+    db.session.add(credential)
+    db.session.flush()
+    record_commercial_event(
+        "API_CREDENTIAL_CREATED",
+        organization_id=organization.id,
+        principal=principal,
+        resource_type="api_credential",
+        resource_id=str(credential.id),
+    )
+    db.session.commit()
+    body = _render(
+        "commercial/credential_issued.html",
+        active_section="api_management",
+        page_title="API Credential Issued",
+        credential={
+            "id": credential.id,
+            "name": credential.name,
+            "key_prefix": credential.key_prefix,
+            "created_at": credential.created_at,
+        },
+        organization=organization,
+        raw_api_key=raw_api_key,
+    )
+    return _no_store_response(body, 201)
+
+
+@commercial_bp.post("/api-management/credentials/<int:credential_id>/revoke")
+@permission_required("api_credentials.revoke")
+@csrf_protected
+def revoke_api_credential(credential_id: int):
+    principal = current_principal()
+    organization = _active_mutation_organization(principal)
+    credential = tenant_scope(
+        ApiCredential.query, ApiCredential.organization_id, principal
+    ).filter(ApiCredential.id == credential_id).first()
+    if credential is None:
+        record_commercial_event(
+            "UNAUTHORIZED_ACCESS_ATTEMPT",
+            organization_id=organization.id,
+            principal=principal,
+            resource_type="api_credential",
+            resource_id=str(credential_id),
+        )
+        db.session.commit()
+        abort(404)
+    if credential.organization_id != organization.id:
+        abort(404)
+    event_type = "API_CREDENTIAL_REVOKED"
+    if credential.is_active:
+        credential.is_active = False
+    else:
+        event_type = "API_CREDENTIAL_REVOKE_NOOP"
+    record_commercial_event(
+        event_type,
+        organization_id=credential.organization_id,
+        principal=principal,
+        resource_type="api_credential",
+        resource_id=str(credential.id),
+    )
+    db.session.commit()
+    flash("API credential revoked.", "success")
+    return redirect(url_for("commercial.api_management"))
+
+
 @commercial_bp.get("/models")
-@login_required
+@permission_required("models.view")
 def models():
     filters = {
         "q": request.args.get("q", "").strip(),
@@ -916,7 +1422,7 @@ def models():
 
 
 @commercial_bp.get("/models/<int:model_version_id>")
-@login_required
+@permission_required("models.view")
 def model_detail(model_version_id: int):
     record = ModelVersion.query.filter_by(id=model_version_id).first_or_404()
     artifact_reference, artifact_reference_redacted = _safe_artifact_reference(
@@ -968,9 +1474,10 @@ def model_detail(model_version_id: int):
 
 
 @commercial_bp.get("/system-health")
-@login_required
+@permission_required("system_health.view")
 def system_health():
-    modules = _module_statuses()
+    principal = current_principal()
+    modules = _module_statuses(principal)
     services = _health_services(modules)
     required_keys = {"web", "database", "api", "storage", "risk"}
     return _render(
@@ -988,8 +1495,50 @@ def system_health():
     )
 
 
+@commercial_bp.post("/platform-context/<int:organization_id>")
+@platform_admin_required
+@csrf_protected
+def select_platform_organization(organization_id: int):
+    principal = current_principal()
+    organization = Organization.query.filter_by(
+        id=organization_id, is_active=True
+    ).first_or_404()
+    record_commercial_event(
+        "PLATFORM_ORGANIZATION_CONTEXT_CHANGED",
+        organization_id=organization.id,
+        principal=principal,
+        resource_type="organization",
+        resource_id=str(organization.id),
+    )
+    session[PLATFORM_CONTEXT_KEY] = organization.id
+    _invalidate_principal_cache()
+    db.session.commit()
+    next_url = safe_next_url(request.form.get("next"))
+    return redirect(next_url or url_for("commercial.overview"))
+
+
+@commercial_bp.post("/platform-context/clear")
+@platform_admin_required
+@csrf_protected
+def clear_platform_organization():
+    principal = current_principal()
+    previous_organization_id = principal.tenant_id
+    record_commercial_event(
+        "PLATFORM_ORGANIZATION_CONTEXT_CHANGED",
+        organization_id=previous_organization_id,
+        principal=principal,
+        resource_type="organization",
+        resource_id=str(previous_organization_id) if previous_organization_id is not None else None,
+    )
+    session.pop(PLATFORM_CONTEXT_KEY, None)
+    _invalidate_principal_cache()
+    db.session.commit()
+    next_url = safe_next_url(request.form.get("next"))
+    return redirect(next_url or url_for("commercial.overview"))
+
+
 @commercial_bp.get("/organizations")
-@login_required
+@platform_admin_required
 def organizations():
     filters = {
         "q": request.args.get("q", "").strip(),
@@ -1054,7 +1603,7 @@ def organizations():
 
 
 @commercial_bp.get("/organizations/<int:organization_id>")
-@login_required
+@platform_admin_required
 def organization_detail(organization_id: int):
     organization = Organization.query.filter_by(id=organization_id).first_or_404()
     users = OrganizationUser.query.filter_by(organization_id=organization.id).order_by(
@@ -1097,9 +1646,12 @@ def organization_detail(organization_id: int):
         organization_users=[
             {
                 "id": user.id,
+                "full_name": user.full_name,
                 "email": user.email,
-                "role": user.role,
+                "role": canonical_role(user.role),
                 "is_active": user.is_active,
+                "setup_status": user.setup_status,
+                "last_login_at": user.last_login_at,
             }
             for user in users
         ],
@@ -1107,7 +1659,7 @@ def organization_detail(organization_id: int):
             {
                 "id": credential.id,
                 "name": credential.name,
-                "masked_key": f"{credential.key_prefix}…",
+                "masked_key": f"{credential.key_prefix}\u2026",
                 "is_active": credential.is_active,
                 "created_at": credential.created_at,
                 "last_used_at": credential.last_used_at,
@@ -1131,15 +1683,16 @@ def organization_detail(organization_id: int):
 
 
 @commercial_bp.get("/users")
-@login_required
+@permission_required("users.view")
 def users():
+    principal = current_principal()
     filters = {
         "q": request.args.get("q", "").strip(),
         "role": request.args.get("role", "").strip(),
         "status": request.args.get("status", "").strip(),
         "organization": request.args.get("organization", "").strip(),
     }
-    query = OrganizationUser.query
+    query = tenant_scope(OrganizationUser.query, OrganizationUser.organization_id, principal)
     if filters["q"]:
         query = query.filter(OrganizationUser.email.ilike(f"%{filters['q']}%"))
     if filters["role"]:
@@ -1168,9 +1721,12 @@ def users():
     rows = [
         {
             "id": user.id,
+            "full_name": user.full_name,
             "email": user.email,
-            "role": user.role,
+            "role": canonical_role(user.role),
             "is_active": user.is_active,
+            "setup_status": user.setup_status,
+            "last_login_at": user.last_login_at,
             "organization_id": user.organization_id,
             "organization_name": organization_map[user.organization_id].name if user.organization_id in organization_map else None,
         }
@@ -1183,13 +1739,171 @@ def users():
         user_page=pagination,
         user_rows=rows,
         user_filters=filters,
-        rbac_controls_available=False,
-        rbac_unavailable_reason="Commercial role administration and authorization enforcement are not implemented.",
+        rbac_controls_available=True,
+        can_create_users=principal.can("users.create"),
+        can_assign_roles=principal.can("users.assign_roles"),
+        can_disable_users=principal.can("users.disable"),
     )
 
 
+@commercial_bp.post("/users/create")
+@permission_required("users.create")
+@csrf_protected
+def create_user():
+    principal = current_principal()
+    if not principal.can("users.assign_roles"):
+        abort(403)
+    organization = _active_mutation_organization(principal)
+    full_name = request.form.get("full_name", "").strip()
+    email = normalize_email(request.form.get("email", ""))
+    role = canonical_role(request.form.get("role", ""))
+    if not full_name or len(full_name) > 160:
+        abort(400, description="Full name must contain between 1 and 160 characters.")
+    if not valid_email(email) or len(email) > 255:
+        abort(400, description="Enter a valid email address.")
+    if role not in ORGANIZATION_ROLES:
+        abort(400, description="Select a valid organization role.")
+    duplicate = OrganizationUser.query.filter(
+        OrganizationUser.organization_id == organization.id,
+        func.lower(OrganizationUser.email) == email,
+    ).first()
+    if duplicate is not None:
+        abort(409, description="A user with that email already belongs to this organization.")
+
+    temporary_password = _temporary_password()
+    user = OrganizationUser(
+        organization_id=organization.id,
+        full_name=full_name,
+        email=email,
+        role=role,
+        is_active=True,
+        setup_status="setup_required",
+    )
+    user.set_password(temporary_password)
+    db.session.add(user)
+    db.session.flush()
+    record_commercial_event(
+        "USER_CREATED",
+        organization_id=organization.id,
+        principal=principal,
+        resource_type="organization_user",
+        resource_id=str(user.id),
+    )
+    record_commercial_event(
+        "MEMBERSHIP_CREATED",
+        organization_id=organization.id,
+        principal=principal,
+        resource_type="organization_user",
+        resource_id=str(user.id),
+    )
+    db.session.commit()
+    body = _render(
+        "commercial/user_created.html",
+        active_section="users",
+        page_title="User Created",
+        created_user={
+            "id": user.id,
+            "full_name": user.full_name,
+            "email": user.email,
+            "role": canonical_role(user.role),
+            "setup_status": user.setup_status,
+        },
+        organization=organization,
+        temporary_password=temporary_password,
+    )
+    return _no_store_response(body, 201)
+
+
+@commercial_bp.post("/users/<int:user_id>/role")
+@permission_required("users.assign_roles")
+@csrf_protected
+def update_user_role(user_id: int):
+    principal = current_principal()
+    organization = _active_mutation_organization(principal)
+    user = tenant_scope(
+        OrganizationUser.query, OrganizationUser.organization_id, principal
+    ).filter(OrganizationUser.id == user_id).first()
+    if user is None:
+        record_commercial_event(
+            "UNAUTHORIZED_ACCESS_ATTEMPT",
+            organization_id=organization.id,
+            principal=principal,
+            resource_type="organization_user",
+            resource_id=str(user_id),
+        )
+        db.session.commit()
+        abort(404)
+    if user.organization_id != organization.id:
+        abort(404)
+    if principal.principal_type == "organization_user" and principal.id == user.id:
+        abort(400, description="You cannot change your own role.")
+    role = canonical_role(request.form.get("role", ""))
+    if role not in ORGANIZATION_ROLES:
+        abort(400, description="Select a valid organization role.")
+    user.role = role
+    user.invalidate_sessions()
+    record_commercial_event(
+        "USER_ROLE_CHANGED",
+        organization_id=user.organization_id,
+        principal=principal,
+        resource_type="organization_user",
+        resource_id=str(user.id),
+    )
+    db.session.commit()
+    flash("User role updated.", "success")
+    return redirect(url_for("commercial.users"))
+
+
+@commercial_bp.post("/users/<int:user_id>/status")
+@permission_required("users.disable")
+@csrf_protected
+def update_user_status(user_id: int):
+    principal = current_principal()
+    organization = _active_mutation_organization(principal)
+    user = tenant_scope(
+        OrganizationUser.query, OrganizationUser.organization_id, principal
+    ).filter(OrganizationUser.id == user_id).first()
+    if user is None:
+        record_commercial_event(
+            "UNAUTHORIZED_ACCESS_ATTEMPT",
+            organization_id=organization.id,
+            principal=principal,
+            resource_type="organization_user",
+            resource_id=str(user_id),
+        )
+        db.session.commit()
+        abort(404)
+    if user.organization_id != organization.id:
+        abort(404)
+    if principal.principal_type == "organization_user" and principal.id == user.id:
+        abort(400, description="You cannot change your own account status.")
+    requested_status = request.form.get("status", "").strip().casefold()
+    if requested_status not in {"active", "inactive"}:
+        abort(400, description="Select a valid account status.")
+    user.is_active = requested_status == "active"
+    user.invalidate_sessions()
+    record_commercial_event(
+        "USER_ENABLED" if user.is_active else "USER_DISABLED",
+        organization_id=user.organization_id,
+        principal=principal,
+        resource_type="organization_user",
+        resource_id=str(user.id),
+    )
+    if not user.is_active:
+        record_commercial_event(
+            "MEMBERSHIP_DISABLED",
+            organization_id=user.organization_id,
+            principal=principal,
+            resource_type="organization_user",
+            resource_id=str(user.id),
+        )
+    db.session.commit()
+    flash("User status updated.", "success")
+    return redirect(url_for("commercial.users"))
+
+
 @commercial_bp.get("/settings")
-@login_required
+@permission_required("settings.view")
 def settings():
     return _render(
         "commercial/settings.html",

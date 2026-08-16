@@ -77,14 +77,16 @@
           </div>
         {% endfor %}
       </section>
-      <section class="data-panel" aria-labelledby="service-heading">
-        <div class="panel-header"><div><p class="eyebrow">Runtime checks</p><h2 id="service-heading">Platform services</h2></div><a href="{{ url_for('commercial.system_health') }}">Full health</a></div>
-        <ul class="service-list service-list-detailed">
-          {% for service in health_services %}
-            <li><div><strong>{{ service.label }}</strong><span>{{ service.detail }}</span></div>{{ status_badge(service.status) }}</li>
-          {% endfor %}
-        </ul>
-      </section>
+      {% if health_services_available %}
+        <section class="data-panel" aria-labelledby="service-heading">
+          <div class="panel-header"><div><p class="eyebrow">Runtime checks</p><h2 id="service-heading">Platform services</h2></div><a href="{{ url_for('commercial.system_health') }}">Full health</a></div>
+          <ul class="service-list service-list-detailed">
+            {% for service in health_services %}
+              <li><div><strong>{{ service.label }}</strong><span>{{ service.detail }}</span></div>{{ status_badge(service.status) }}</li>
+            {% endfor %}
+          </ul>
+        </section>
+      {% endif %}
     </div>
   </div>
 </section>

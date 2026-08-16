@@ -21,6 +21,7 @@
   <section class="analysis-workspace" aria-labelledby="audio-analysis-title">
     <div class="panel-header"><div><p class="eyebrow">Audio analysis</p><h2 id="audio-analysis-title">Provide source audio</h2></div><span>WAV only</span></div>
     <form id="detection-form" action="{{ url_for('detection.analyze_audio') }}" method="post" enctype="multipart/form-data">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <input id="audio_file" name="audio_file" class="visually-hidden native-file-input" type="file" accept=".wav,audio/wav,audio/x-wav" required>
       <div class="input-mode-tabs" role="tablist" aria-label="Audio input method">
         <button class="active" id="upload-tab" type="button" role="tab" aria-selected="true" aria-controls="upload-panel">Upload audio</button>

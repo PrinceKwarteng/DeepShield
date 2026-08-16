@@ -100,7 +100,12 @@
   });
 
   document.querySelectorAll('form[data-loading-form], form.filters, form.auth-form').forEach((form) => {
-    form.addEventListener('submit', () => {
+    form.addEventListener('submit', (event) => {
+      const confirmMessage = form.getAttribute('data-confirm-message');
+      if (confirmMessage && !window.confirm(confirmMessage)) {
+        event.preventDefault();
+        return;
+      }
       form.setAttribute('aria-busy', 'true');
       const button = form.querySelector('button[type="submit"]');
       if (!button) return;
@@ -110,18 +115,101 @@
     });
   });
 
+  const oneTimeResult = document.querySelector('[data-replace-history-url]');
+  const safeHistoryUrl = oneTimeResult?.getAttribute('data-replace-history-url');
+  if (oneTimeResult && safeHistoryUrl) {
+    const clearOneTimeSecret = () => {
+      oneTimeResult.querySelectorAll('[data-one-time-secret]').forEach((secret) => {
+        secret.textContent = 'This one-time value is no longer available.';
+      });
+      oneTimeResult.querySelectorAll('[data-copy-value]').forEach((button) => {
+        button.removeAttribute('data-copy-value');
+        button.disabled = true;
+        button.textContent = 'Value cleared';
+      });
+      oneTimeResult.dataset.secretCleared = 'true';
+    };
+
+    if (window.history?.replaceState) {
+      try {
+        window.history.replaceState(null, '', safeHistoryUrl);
+      } catch {
+        // The no-store response remains usable if history replacement is unavailable.
+      }
+    }
+
+    window.addEventListener('pagehide', clearOneTimeSecret);
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted || oneTimeResult.dataset.secretCleared === 'true') {
+        clearOneTimeSecret();
+        window.location.replace(safeHistoryUrl);
+      }
+    });
+  }
+
+  const copyValue = async (value) => {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(value);
+        return true;
+      } catch {
+        // Continue to the local selection-based fallback.
+      }
+    }
+
+    if (typeof document.execCommand !== 'function') return false;
+    const temporary = document.createElement('textarea');
+    temporary.className = 'clipboard-fallback';
+    temporary.value = value;
+    temporary.setAttribute('readonly', '');
+    temporary.setAttribute('aria-label', 'Temporary copy field');
+    temporary.setAttribute('tabindex', '-1');
+    document.body.appendChild(temporary);
+    temporary.select();
+    temporary.setSelectionRange(0, temporary.value.length);
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } catch {
+      copied = false;
+    }
+    temporary.value = '';
+    temporary.remove();
+    return copied;
+  };
+
+  const selectSecretForManualCopy = (button) => {
+    const secret = button.closest('.secret-value')?.querySelector('[data-one-time-secret]');
+    const selection = window.getSelection?.();
+    if (!secret || !selection) return false;
+    const range = document.createRange();
+    range.selectNodeContents(secret);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return true;
+  };
+
   document.querySelectorAll('[data-copy-value]').forEach((button) => {
     button.addEventListener('click', async () => {
       const value = button.getAttribute('data-copy-value');
-      if (!value || !navigator.clipboard) return;
       const original = button.textContent;
-      try {
-        await navigator.clipboard.writeText(value);
+      if (!value) {
+        button.disabled = true;
+        button.textContent = 'Value unavailable';
+        return;
+      }
+      const copied = await copyValue(value);
+      if (copied) {
         button.textContent = 'Copied';
-      } catch {
+        button.focus();
+      } else if (selectSecretForManualCopy(button)) {
+        button.textContent = 'Selected — copy manually';
+      } else {
         button.textContent = 'Copy unavailable';
       }
-      window.setTimeout(() => { button.textContent = original; }, 1600);
+      window.setTimeout(() => {
+        if (button.hasAttribute('data-copy-value')) button.textContent = original;
+      }, 2400);
     });
   });
 

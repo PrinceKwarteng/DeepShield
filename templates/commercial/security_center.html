@@ -8,10 +8,11 @@
     <h1 id="security-center-title">DeepShield Security Center</h1>
     <p>Multimodal fraud intelligence for detection review, platform operations, model governance, and audit visibility.</p>
     <div class="action-row">
-      <a class="btn btn-primary" href="{{ url_for('admin.login') }}">{{ icon('lock', 'button-icon') }} Administrator sign in</a>
+      <a class="btn btn-primary" href="{{ url_for('commercial.login') }}">{{ icon('lock', 'button-icon') }} Security Center sign in</a>
+      <a class="btn btn-secondary" href="{{ url_for('admin.login') }}">Platform administrator</a>
       <a class="btn btn-secondary" href="{{ url_for('detection.upload_form') }}">Open audio analysis</a>
     </div>
-    <p class="assurance-note">{{ icon('lock') }} Detection records and organization data require an authenticated administrator session.</p>
+    <p class="assurance-note">{{ icon('lock') }} Detection records and organization data require an authorized workspace account. Platform administration uses a separate sign-in boundary.</p>
   </div>
   <aside class="entry-status" aria-labelledby="capability-status-title">
     <div class="panel-header"><div><p class="eyebrow">Deployment boundary</p><h2 id="capability-status-title">Current module state</h2></div></div>
@@ -25,6 +26,6 @@
 </section>
 <section class="access-boundary" aria-labelledby="access-boundary-title">
   <div><p class="eyebrow">Access boundary</p><h2 id="access-boundary-title">Operational data stays behind authenticated access.</h2></div>
-  <p>The public entry point does not expose detections, organizations, credentials, audit events, or model artifacts. Authorized administrators can sign in to inspect real persisted state.</p>
+  <p>The public entry point does not expose detections, organizations, credentials, audit events, or model artifacts. Authorized organization users can sign in to their tenant workspace; platform administrators use the separate administration entry point.</p>
 </section>
 {% endblock %}
