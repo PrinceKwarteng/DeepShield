@@ -1,1 +1,127 @@
-{% extends "admin/base_admin.html" %}{% block admin_content %}<p class="eyebrow">Security overview</p><h1>Admin dashboard</h1><div class="admin-stats"><div><small>Total scans</small><strong>{{ total }}</strong></div><div><small>Deepfake detections</small><strong>{{ deepfake }}</strong></div><div><small>Authentic detections</small><strong>{{ real }}</strong></div><div><small>High-risk detections</small><strong>{{ high_risk }}</strong></div></div><div class="row g-4 mt-1"><div class="col-lg-7"><div class="glass-card"><h2>Recent scans</h2>{% if recent %}<table class="table table-dark"><thead><tr><th>ID</th><th>File</th><th>Result</th><th>Time</th></tr></thead><tbody>{% for item in recent %}<tr><td><a href="{{ url_for('admin.detection_detail', detection_id=item.id) }}">#{{ item.id }}</a></td><td>{{ item.filename }}</td><td>{{ item.prediction }}</td><td>{{ item.created_at.strftime('%Y-%m-%d %H:%M') }}</td></tr>{% endfor %}</tbody></table>{% else %}<p>No detection data available yet.</p>{% endif %}</div></div><div class="col-lg-5"><div class="glass-card"><h2>System status</h2><p><span class="status-dot"></span> Backend available</p><p><span class="status-dot {{ '' if model_available else 'offline' }}"></span> Model {{ 'available' if model_available else 'unavailable' }}</p><h2 class="mt-4">Recent security events</h2>{% for event in events %}<p><small>{{ event.created_at.strftime('%H:%M') }}</small> {{ event.event_type }}</p>{% else %}<p>No audit events available yet.</p>{% endfor %}</div></div></div>{% endblock %}
+{% extends "admin/base_admin.html" %}
+
+{% block admin_content %}
+<header class="page-header">
+  <div>
+    <p class="eyebrow">Security operations</p>
+    <h1>Admin dashboard</h1>
+    <p>Operational visibility into model classifications, risk flags, and administrator activity.</p>
+  </div>
+  <a class="btn btn-secondary" href="{{ url_for('admin.detections') }}">Review detection history</a>
+</header>
+
+<section class="metric-grid" aria-label="Detection summary">
+  <article class="metric">
+    <span>Total scans</span>
+    <strong>{{ total }}</strong>
+    <small>Stored detection records</small>
+  </article>
+  <article class="metric">
+    <span>Deepfake-labelled scans</span>
+    <strong>{{ deepfake }}</strong>
+    <small>Model classifications, not verified facts</small>
+  </article>
+  <article class="metric">
+    <span>Real-labelled scans</span>
+    <strong>{{ real }}</strong>
+    <small>Model classifications, not proof of origin</small>
+  </article>
+  <article class="metric metric-alert">
+    <span>Review candidates</span>
+    <strong>{{ review_candidates }}</strong>
+    <small>Synthetic model outputs routed for human review</small>
+  </article>
+</section>
+
+<div class="split-layout">
+  <section class="data-panel" aria-labelledby="recent-scans-title">
+    <header class="panel-header">
+      <div>
+        <p class="eyebrow">Latest activity</p>
+        <h2 id="recent-scans-title">Recent scans</h2>
+      </div>
+      <a href="{{ url_for('admin.detections') }}">View all records</a>
+    </header>
+
+    {% if recent %}
+      <div class="table-scroll">
+        <table class="ds-table">
+          <caption class="visually-hidden">Six most recent scan records</caption>
+          <thead>
+            <tr>
+              <th scope="col">Record</th>
+              <th scope="col">File</th>
+              <th scope="col">Model output</th>
+              <th scope="col">Recorded</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in recent %}
+              <tr>
+                <td><a href="{{ url_for('admin.detection_detail', detection_id=item.id) }}">#{{ item.id }}</a></td>
+                <td>{{ item.filename }}</td>
+                <td><span class="status-badge status-badge-{{ 'alert' if item.prediction == 'deepfake' else 'neutral' }}">{{ item.prediction|title }}</span></td>
+                <td><time datetime="{{ item.created_at.isoformat() }}">{{ item.created_at.strftime('%Y-%m-%d %H:%M') }}</time></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <h3>No detection data available yet.</h3>
+        <p>Completed scans will appear here with their model classification and recorded time.</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <div class="panel-stack">
+    <section class="data-panel" aria-labelledby="system-status-title">
+      <header class="panel-header">
+        <div>
+          <p class="eyebrow">Availability</p>
+          <h2 id="system-status-title">System status</h2>
+        </div>
+        <a href="{{ url_for('admin.system') }}">Open health checks</a>
+      </header>
+      <ul class="service-list">
+        <li>
+          <span>Application backend</span>
+          <span class="status-badge status-badge-success">Available</span>
+        </li>
+        <li>
+          <span>Detection model</span>
+          <span class="status-badge status-badge-{{ 'neutral' if model_available else 'warning' }}">{{ 'Artifact present' if model_available else 'Unavailable' }}</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="data-panel" aria-labelledby="security-events-title">
+      <header class="panel-header">
+        <div>
+          <p class="eyebrow">Audit trail</p>
+          <h2 id="security-events-title">Recent security events</h2>
+        </div>
+        <a href="{{ url_for('admin.audit_logs') }}">View audit log</a>
+      </header>
+      {% if events %}
+        <ol class="event-list">
+          {% for event in events %}
+            <li>
+              <time datetime="{{ event.created_at.isoformat() }}">{{ event.created_at.strftime('%H:%M') }}</time>
+              <span>{{ event.event_type }}</span>
+            </li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <div class="empty-state empty-state-compact">
+          <h3>No audit events available yet.</h3>
+          <p>Administrator and security events will be listed when recorded.</p>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+<p class="evidence-note">DeepShield classifications support review decisions. They do not independently establish whether media is authentic, manipulated, or safe.</p>
+{% endblock %}

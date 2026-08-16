@@ -1,0 +1,43 @@
+{% extends "commercial/base_commercial.html" %}
+{% from "commercial/partials/workspace_components.html" import status_badge %}
+{% block title %}System Health | DeepShield{% endblock %}
+{% block breadcrumb_label %}System Health{% endblock %}
+{% block workspace_content %}
+<section class="workspace-view" aria-labelledby="health-title">
+  <header class="page-header">
+    <div><p class="eyebrow">Runtime visibility</p><h1 id="health-title">System Health</h1><p>Request-time checks for required platform services and explicit availability state for each inference module.</p></div>
+    {{ status_badge('OPERATIONAL' if all_required_services_operational else 'DEGRADED') }}
+  </header>
+
+  <div class="notice" role="status"><strong>Checked <time datetime="{{ checked_at.isoformat() }}">{{ checked_at.strftime('%Y-%m-%d %H:%M') }}</time>.</strong> Operational status confirms the displayed check only; it is not a performance guarantee.</div>
+
+  <section class="data-panel" aria-labelledby="service-health-heading">
+    <div class="panel-header"><div><p class="eyebrow">Service checks</p><h2 id="service-health-heading">Platform components</h2></div><span>{{ health_services|length }} checks</span></div>
+    <div role="list">
+      {% for service in health_services %}
+        <div class="module-status-row" role="listitem">
+          <div><h3>{{ service.label }}</h3><p>{{ service.detail }}</p></div>
+          <span>{{ service.key|replace('_', ' ')|title }}</span>
+          <span>Request-time check</span>
+          {{ status_badge(service.status) }}
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="data-panel mt-4" aria-labelledby="module-health-heading">
+    <div class="panel-header"><div><p class="eyebrow">Inference boundary</p><h2 id="module-health-heading">Detection modules</h2></div></div>
+    <div role="list">
+      {% for key, module in module_statuses.items() %}
+        <div class="module-status-row" role="listitem">
+          <div><h3>{{ module.label }}</h3><p>{{ module.detail }}</p></div>
+          <span>{{ module.model or 'No registered model' }}</span>
+          <span>{{ module.version or 'No version' }}{% if module.last_activity %}<br>Last activity {{ module.last_activity.strftime('%Y-%m-%d %H:%M') }}{% endif %}</span>
+          {{ status_badge(module.status) }}
+        </div>
+      {% endfor %}
+    </div>
+    <p class="evidence-note">An unavailable module cannot produce a classification or confidence value and must not be interpreted as a negative detection.</p>
+  </section>
+</section>
+{% endblock %}

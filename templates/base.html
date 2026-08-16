@@ -3,35 +3,52 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#07111f">
     <title>{% block title %}DeepShield{% endblock %}</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
     {% block head_extra %}{% endblock %}
   </head>
-  <body>
-    <nav class="navbar app-navbar fixed-top" aria-label="Application navigation">
-      <div class="container-fluid">
-        <a class="navbar-brand brand-lockup" href="{{ url_for('main.index') }}" aria-label="DeepShield home">
-          <span class="brand-shield" aria-hidden="true">◆</span><span>Deep<span>Shield</span></span>
+  <body class="public-shell">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <header class="public-header">
+      <div class="public-header__inner">
+        <a class="brand" href="{{ url_for('main.index') }}" aria-label="DeepShield home">
+          <svg class="brand__mark" viewBox="0 0 32 36" aria-hidden="true"><path d="M16 2 29 7v9c0 8.2-5.1 14.8-13 18C8.1 30.8 3 24.2 3 16V7l13-5Z"/><path d="m10 17 4 4 8-9"/></svg>
+          <span class="brand__text">DeepShield<small>Multimodal Fraud Intelligence</small></span>
         </a>
-        <button class="navbar-toggler" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileSidebar" aria-controls="mobileSidebar" aria-label="Open navigation"><span class="navbar-toggler-icon"></span></button>
-        <div class="d-none d-lg-flex ms-auto align-items-center gap-3">
-          <span class="system-status"><span class="status-dot"></span>System operational</span>
-          <a class="btn btn-primary btn-sm" href="{{ url_for('detection.upload_form') }}">Start audio scan <span aria-hidden="true">→</span></a>
-        </div>
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="public-navigation" data-nav-toggle>
+          <span class="visually-hidden">Toggle navigation</span><span></span><span></span><span></span>
+        </button>
+        <nav class="public-nav" id="public-navigation" aria-label="Primary navigation">
+          <a class="{{ 'active' if request.endpoint == 'main.index' }}" href="{{ url_for('main.index') }}" {% if request.endpoint == 'main.index' %}aria-current="page"{% endif %}>Overview</a>
+          <a class="{{ 'active' if request.endpoint in ['detection.upload_form', 'detection.analyze_audio'] }}" href="{{ url_for('detection.upload_form') }}" {% if request.endpoint in ['detection.upload_form', 'detection.analyze_audio'] %}aria-current="page"{% endif %}>Audio analysis</a>
+          <a class="{{ 'active' if request.endpoint == 'main.about' }}" href="{{ url_for('main.about') }}" {% if request.endpoint == 'main.about' %}aria-current="page"{% endif %}>About</a>
+          <a class="{{ 'active' if request.endpoint == 'main.contact' }}" href="{{ url_for('main.contact') }}" {% if request.endpoint == 'main.contact' %}aria-current="page"{% endif %}>Support</a>
+          <a class="public-nav__console" href="{{ url_for('commercial.security_center') }}">Security Center</a>
+        </nav>
       </div>
-    </nav>
-    <aside class="sidebar d-none d-lg-flex">{% include "partials/sidebar_links.html" %}</aside>
-    <div class="offcanvas offcanvas-start mobile-sidebar" tabindex="-1" id="mobileSidebar" aria-labelledby="mobileSidebarLabel">
-      <div class="offcanvas-header"><h2 class="offcanvas-title brand-lockup" id="mobileSidebarLabel"><span class="brand-shield" aria-hidden="true">◆</span>Deep<span>Shield</span></h2><button class="btn-close btn-close-white" type="button" data-bs-dismiss="offcanvas" aria-label="Close navigation"></button></div>
-      <div class="offcanvas-body">{% include "partials/sidebar_links.html" %}</div>
-    </div>
-    <main class="content-shell">
-      {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}<div class="flash-stack" aria-live="polite">{% for category, message in messages %}<div class="alert alert-{{ 'danger' if category == 'error' else category }}" role="alert">{{ message }}</div>{% endfor %}</div>{% endif %}{% endwith %}
+    </header>
+    <main class="public-main" id="main-content" tabindex="-1">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-stack" aria-live="polite">
+            {% for category, message in messages %}
+              <div class="notice notice--{{ 'danger' if category == 'error' else category }}" role="alert">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
       {% block content %}{% endblock %}
     </main>
-    <footer class="app-footer"><span>© 2026 DeepShield · Secure voice intelligence</span><span>Mobile banking protection · ML-assisted detection</span></footer>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <footer class="public-footer">
+      <div><strong>DeepShield</strong><span>Evidence-led fraud and identity intelligence.</span></div>
+      <nav aria-label="Footer navigation"><a href="{{ url_for('main.about') }}">About</a><a href="{{ url_for('main.contact') }}">Support</a><a href="{{ url_for('commercial.security_center') }}">Security Center</a></nav>
+      <small>&copy; 2026 DeepShield. Machine-learning output supports, but does not replace, human review.</small>
+    </footer>
+    <script src="{{ url_for('static', filename='js/commercial-ui.js') }}"></script>
     {% block scripts %}{% endblock %}
   </body>
 </html>

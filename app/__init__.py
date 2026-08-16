@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from flask import Flask
+from flask import Flask, jsonify, render_template, request
 
 from app.config import config_by_name
 from app.extensions import db, migrate
@@ -15,6 +15,16 @@ def create_app(config_name: str | None = None) -> Flask:
         instance_relative_config=True,
     )
     app.config.from_object(config_by_name(config_name))
+    secret_key = str(app.config.get("SECRET_KEY") or "")
+    insecure_secret_keys = {
+        "dev-secret-key",
+        "change-me-in-production",
+        "replace-with-at-least-32-random-characters",
+    }
+    if app.config.get("REQUIRE_SECURE_SECRET") and (
+        secret_key in insecure_secret_keys or len(secret_key) < 32
+    ):
+        raise RuntimeError("Production requires a non-default SECRET_KEY of at least 32 characters.")
 
     configure_logging(app)
     ensure_runtime_directories(app)
@@ -24,13 +34,20 @@ def create_app(config_name: str | None = None) -> Flask:
 
     register_blueprints(app)
     register_commands(app)
+    register_error_handlers(app)
 
     @app.after_request
     def security_headers(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        response.headers.setdefault("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; "
+            "script-src 'self'; "
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'",
+        )
         if app.config.get("ENV") == "production" or not app.debug:
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response
@@ -84,3 +101,38 @@ def register_commands(app: Flask) -> None:
         user.set_password(password)
         db.session.add(user); db.session.commit()
         click.echo("Administrator created.")
+
+
+def register_error_handlers(app: Flask) -> None:
+    """Return consistent, non-sensitive errors for browser and API clients."""
+
+    error_content = {
+        400: ("Request could not be processed", "Check the submitted fields and try again."),
+        401: ("Authentication required", "Sign in with an authorized account to continue."),
+        403: ("Permission denied", "Your account is not authorized to perform this action."),
+        404: ("Page not found", "The requested resource does not exist or is no longer available."),
+        413: ("Upload too large", "The submitted media exceeds the configured size limit."),
+        415: ("Unsupported media type", "Submit a media format supported by this endpoint."),
+        422: ("Media could not be validated", "The file content could not be accepted for analysis."),
+        429: ("Too many requests", "Wait before trying this operation again."),
+        500: ("Service error", "DeepShield could not complete the request. No diagnostic details were exposed."),
+        503: ("Service temporarily unavailable", "A required service or approved model is not available."),
+    }
+
+    def handle_error(error):
+        status_code = getattr(error, "code", 500) or 500
+        title, message = error_content.get(status_code, error_content[500])
+        if request.path.startswith("/api/"):
+            return jsonify(
+                error=title.upper().replace(" ", "_"),
+                detail=message,
+            ), status_code
+        return render_template(
+            "errors/error.html",
+            status_code=status_code,
+            error_title=title,
+            error_message=message,
+        ), status_code
+
+    for status_code in error_content:
+        app.register_error_handler(status_code, handle_error)

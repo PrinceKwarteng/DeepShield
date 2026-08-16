@@ -1,1 +1,62 @@
-{% extends "admin/base_admin.html" %}{% block admin_content %}<p class="eyebrow">Live checks</p><h1>System health</h1><div class="glass-card system-checks"><p><span class="status-dot"></span> Backend: Operational</p><p><span class="status-dot {{ '' if database_ok else 'offline' }}"></span> Database: {{ 'Operational' if database_ok else 'Unavailable' }}</p><p><span class="status-dot {{ '' if model_available else 'offline' }}"></span> Detection model: {{ 'Model loaded artifact available' if model_available else 'Not trained / unavailable' }}</p><p><span class="status-dot"></span> Audio engine: Available through installed preprocessing dependencies</p><p><span class="status-dot {{ '' if storage_ok else 'offline' }}"></span> Upload storage: {{ 'Available' if storage_ok else 'Unavailable' }}</p></div>{% endblock %}
+{% extends "admin/base_admin.html" %}
+
+{% block admin_content %}
+<header class="page-header">
+  <div>
+    <p class="eyebrow">Live checks</p>
+    <h1>System health</h1>
+    <p>Point-in-time availability checks for the services used by this application instance.</p>
+  </div>
+  <span class="status-badge status-badge-{{ 'success' if database_ok and storage_ok else 'warning' }}">{{ 'Core services available' if database_ok and storage_ok else 'Attention required' }}</span>
+</header>
+
+<section class="data-panel" aria-labelledby="service-health-title">
+  <header class="panel-header">
+    <div>
+      <p class="eyebrow">Service inventory</p>
+      <h2 id="service-health-title">Current availability</h2>
+    </div>
+    <span>Checked on page load</span>
+  </header>
+
+  <ul class="service-list service-list-detailed">
+    <li>
+      <div>
+        <strong>Application backend</strong>
+        <span>The administrative application responded to this request.</span>
+      </div>
+      <span class="status-badge status-badge-success">Operational</span>
+    </li>
+    <li>
+      <div>
+        <strong>Database</strong>
+        <span>Application database connectivity check.</span>
+      </div>
+      <span class="status-badge status-badge-{{ 'success' if database_ok else 'alert' }}">{{ 'Operational' if database_ok else 'Unavailable' }}</span>
+    </li>
+    <li>
+      <div>
+        <strong>Detection model</strong>
+        <span>Checks whether the configured model artifact exists; it does not run inference.</span>
+      </div>
+      <span class="status-badge status-badge-{{ 'neutral' if model_available else 'warning' }}">{{ 'Artifact present' if model_available else 'Not trained / unavailable' }}</span>
+    </li>
+    <li>
+      <div>
+        <strong>Audio preprocessing</strong>
+        <span>No independent runtime dependency check is implemented on this page.</span>
+      </div>
+      <span class="status-badge status-badge-neutral">Not independently checked</span>
+    </li>
+    <li>
+      <div>
+        <strong>Upload storage</strong>
+        <span>Configured upload directory availability.</span>
+      </div>
+      <span class="status-badge status-badge-{{ 'success' if storage_ok else 'alert' }}">{{ 'Available' if storage_ok else 'Unavailable' }}</span>
+    </li>
+  </ul>
+</section>
+
+<aside class="evidence-note">These checks report local component availability at request time. They are not uptime guarantees or end-to-end production monitoring.</aside>
+{% endblock %}

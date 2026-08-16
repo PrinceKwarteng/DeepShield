@@ -23,7 +23,10 @@ detection_bp = Blueprint("detection", __name__)
 
 @detection_bp.get("/")
 def upload_form():
-    return render_template("detect.html")
+    return render_template(
+        "detect.html",
+        model_available=Path(current_app.config["MODEL_PATH"]).is_file(),
+    )
 
 
 @detection_bp.post("/")

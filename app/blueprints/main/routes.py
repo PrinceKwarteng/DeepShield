@@ -1,14 +1,17 @@
 import csv
 from pathlib import Path
 
-from flask import Blueprint, current_app, render_template
+from flask import Blueprint, current_app, redirect, render_template, url_for
 
 main_bp = Blueprint("main", __name__)
 
 
 @main_bp.get("/")
 def index():
-    return render_template("index.html")
+    return render_template(
+        "index.html",
+        model_available=Path(current_app.config["MODEL_PATH"]).is_file(),
+    )
 
 
 @main_bp.get("/about")
@@ -19,6 +22,13 @@ def about():
 @main_bp.get("/contact")
 def contact():
     return render_template("contact.html")
+
+
+@main_bp.get("/commercial/")
+def commercial_entry():
+    """Preserve the historical commercial entry point."""
+
+    return redirect(url_for("commercial.security_center"), code=308)
 
 
 @main_bp.get("/health")

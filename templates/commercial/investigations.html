@@ -1,0 +1,18 @@
+{% extends "commercial/base_commercial.html" %}
+{% block title %}Investigations | DeepShield{% endblock %}
+{% block breadcrumb_label %}Investigations{% endblock %}
+{% block workspace_content %}
+<section class="workspace-view" aria-labelledby="investigations-title">
+  <header class="page-header"><div><p class="eyebrow">Case operations</p><h1 id="investigations-title">Investigations</h1><p>Case assignment, evidence notes, escalations, and disposition workflows.</p></div></header>
+  {% if not investigations_available %}
+    <section class="unavailable-state" aria-labelledby="investigations-unavailable-title">
+      <div><p class="eyebrow">Capability unavailable</p><h2 id="investigations-unavailable-title">Investigation workflows are not implemented</h2><p>{{ unavailable_reason }}</p></div>
+      <dl class="unavailable-state__facts">
+        <div><dt>Case records</dt><dd>Not available</dd></div>
+        <div><dt>Analyst assignment</dt><dd>Not available</dd></div>
+        <div><dt>Disposition workflow</dt><dd>Not available</dd></div>
+      </dl>
+    </section>
+  {% endif %}
+</section>
+{% endblock %}

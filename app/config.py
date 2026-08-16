@@ -36,6 +36,7 @@ class BaseConfig:
     VIDEO_MAX_DURATION_SECONDS = int(os.getenv("VIDEO_MAX_DURATION_SECONDS", "120"))
     API_KEY_HEADER = "X-API-Key"
     RISK_STRATEGY_VERSION = "rules-v1"
+    REQUIRE_SECURE_SECRET = False
 
 
 class DevelopmentConfig(BaseConfig):
@@ -52,6 +53,7 @@ class TestingConfig(BaseConfig):
 class ProductionConfig(BaseConfig):
     DEBUG = False
     TESTING = False
+    REQUIRE_SECURE_SECRET = True
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = True

@@ -1,1 +1,69 @@
-{% extends "admin/base_admin.html" %}{% block admin_content %}<p class="eyebrow">Security events</p><h1>Audit logs</h1><form class="mb-4"><input class="form-control" name="event_type" value="{{ event_type }}" placeholder="Filter event type, e.g. ADMIN_LOGIN_SUCCESS"><button class="btn btn-primary mt-2">Filter</button></form><div class="glass-card p-0 overflow-hidden"><table class="table table-dark mb-0"><thead><tr><th>Time</th><th>Event</th><th>Description</th><th>Administrator</th><th>IP</th></tr></thead><tbody>{% for log in logs %}<tr><td>{{ log.created_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ log.event_type }}</td><td>{{ log.description }}</td><td>{{ log.admin.username if log.admin else 'System / unauthenticated' }}</td><td>{{ log.ip_address or '—' }}</td></tr>{% else %}<tr><td colspan="5">No audit events available yet.</td></tr>{% endfor %}</tbody></table></div>{% endblock %}
+{% extends "admin/base_admin.html" %}
+
+{% block admin_content %}
+<header class="page-header">
+  <div>
+    <p class="eyebrow">Security events</p>
+    <h1>Audit logs</h1>
+    <p>Review recorded administrator access and security-relevant application activity.</p>
+  </div>
+  <span class="status-badge status-badge-neutral">Up to 200 latest events</span>
+</header>
+
+<form class="filters" method="get" aria-label="Filter audit logs">
+  <div class="filter-field filter-field-grow">
+    <label for="event-type-filter">Event type</label>
+    <input class="form-control" id="event-type-filter" name="event_type" value="{{ event_type }}" placeholder="For example, ADMIN_LOGIN_SUCCESS">
+  </div>
+  <button class="btn btn-primary" type="submit">Apply filter</button>
+  {% if event_type %}<a class="btn btn-secondary" href="{{ url_for('admin.audit_logs') }}">Clear</a>{% endif %}
+</form>
+
+<section class="data-panel" aria-labelledby="audit-events-title">
+  <header class="panel-header">
+    <div>
+      <p class="eyebrow">Audit trail</p>
+      <h2 id="audit-events-title">Recorded events</h2>
+    </div>
+    {% if event_type %}<span>Filtered by {{ event_type }}</span>{% endif %}
+  </header>
+
+  {% if logs %}
+    <div class="table-scroll">
+      <table class="ds-table">
+        <caption class="visually-hidden">Security and administrator audit events</caption>
+        <thead>
+          <tr>
+            <th scope="col">Recorded</th>
+            <th scope="col">Event</th>
+            <th scope="col">Description</th>
+            <th scope="col">Administrator</th>
+            <th scope="col">Source IP</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in logs %}
+            <tr>
+              <td><time datetime="{{ log.created_at.isoformat() }}">{{ log.created_at.strftime('%Y-%m-%d %H:%M') }}</time></td>
+              <td><span class="status-badge status-badge-neutral">{{ log.event_type }}</span></td>
+              <td>{{ log.description }}</td>
+              <td>{{ log.admin.username if log.admin else 'System / unauthenticated' }}</td>
+              <td><code>{% if log.ip_address %}{{ log.ip_address }}{% else %}&mdash;{% endif %}</code></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h3>No audit events available yet.</h3>
+      {% if event_type %}
+        <p>No recorded event matches this exact event type.</p>
+        <a class="btn btn-secondary" href="{{ url_for('admin.audit_logs') }}">Clear filter</a>
+      {% else %}
+        <p>Administrator access and security events will appear here when recorded.</p>
+      {% endif %}
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

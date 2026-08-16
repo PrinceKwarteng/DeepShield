@@ -1,0 +1,43 @@
+{% extends "commercial/base_commercial.html" %}
+{% from "commercial/partials/workspace_components.html" import status_badge, pagination %}
+{% block title %}Model Registry | DeepShield{% endblock %}
+{% block breadcrumb_label %}Model Registry{% endblock %}
+{% block workspace_content %}
+<section class="workspace-view" aria-labelledby="models-title">
+  <header class="page-header">
+    <div><p class="eyebrow">Model governance</p><h1 id="models-title">Model Registry</h1><p>Persisted model identity, version, task, preprocessing contract, deployment state, and validation-record presence.</p></div>
+    {{ status_badge('ARTIFACT PRESENT' if configured_audio_artifact_present else 'MODEL REQUIRED') }}
+  </header>
+
+  {% if not configured_audio_artifact_present %}
+    <div class="notice notice--warning" role="status"><strong>Configured audio artifact absent.</strong> The expected runtime filename is <code>{{ configured_audio_artifact_name }}</code>. Registry entries alone do not prove that inference is deployable.</div>
+  {% else %}
+    <div class="notice" role="note"><strong>Configured audio artifact present.</strong> This registry view does not load the artifact or verify end-to-end inference readiness.</div>
+  {% endif %}
+
+  <form class="filters" method="get" aria-label="Model registry filters">
+    <div class="filter-field filter-field-grow"><label for="model-q">Search</label><input class="form-control" id="model-q" name="q" value="{{ model_filters.q }}" placeholder="ID, name, task, or version"></div>
+    <div class="filter-field"><label for="model-type">Model type</label><input class="form-control" id="model-type" name="type" value="{{ model_filters.type }}" placeholder="audio, video, identity"></div>
+    <div class="filter-field"><label for="model-status">Registry status</label><input class="form-control" id="model-status" name="status" value="{{ model_filters.status }}" placeholder="candidate, active"></div>
+    <button class="btn btn-primary" type="submit">Apply filters</button>
+    <a class="btn btn-secondary" href="{{ url_for('commercial.models') }}">Clear</a>
+  </form>
+
+  <section class="data-panel" aria-labelledby="model-ledger-title">
+    <div class="panel-header"><div><p class="eyebrow">Governance ledger</p><h2 id="model-ledger-title">Registered model versions</h2></div><span>{{ model_page.total }} record{{ '' if model_page.total == 1 else 's' }}</span></div>
+    {% if model_rows %}
+      <div class="table-scroll">
+        <table class="ds-table">
+          <caption class="visually-hidden">Registered model versions matching the selected filters</caption>
+          <thead><tr><th scope="col">Model</th><th scope="col">Type</th><th scope="col">Version</th><th scope="col">Task</th><th scope="col">Preprocessing</th><th scope="col">Registry status</th><th scope="col">Validation record</th><th scope="col">Deployed</th></tr></thead>
+          <tbody>{% for model in model_rows %}<tr><td><a href="{{ url_for('commercial.model_detail', model_version_id=model.id) }}">{{ model.model_name }}</a><br><small>{{ model.model_id }}</small></td><td>{{ model.model_type|replace('_', ' ')|title }}</td><td>{{ model.version }}</td><td>{{ model.task }}</td><td>{{ model.preprocessing_version or 'Not recorded' }}</td><td>{{ status_badge(model.status) }}</td><td>{{ 'Recorded' if model.validation_recorded else 'Not recorded' }}</td><td>{% if model.deployed_at %}<time datetime="{{ model.deployed_at.isoformat() }}">{{ model.deployed_at.strftime('%Y-%m-%d %H:%M') }}</time>{% else %}Not deployed{% endif %}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state"><p class="eyebrow">No registry records</p><h3>No model versions match these filters</h3><p>A runtime artifact is not inferred from an empty or filtered registry.</p></div>
+    {% endif %}
+    {{ pagination(model_page, 'Model registry pages') }}
+    <p class="evidence-note">Registry status, validation metadata, and runtime artifact presence are separate deployment facts.</p>
+  </section>
+</section>
+{% endblock %}

@@ -1,6 +1,41 @@
-{% extends "base.html" %}{% block title %}About DeepShield{% endblock %}{% block content %}
-<header class="page-heading"><p class="eyebrow">About DeepShield</p><h1>Voice-threat awareness for mobile banking security.</h1><p>DeepShield is a Flask-based demonstration system for detecting possible synthetic voice attacks using audio preprocessing and machine learning.</p></header>
-<section class="row g-4"><div class="col-lg-7"><article class="glass-card h-100"><p class="eyebrow">The challenge</p><h2>Deepfake audio changes the trust model for voice.</h2><p>Synthetic speech can imitate human voices, creating a cybersecurity concern for call-based authentication, fraud investigations, and social-engineering scenarios. A voice recording should be assessed as one signal in a broader verification process.</p><div class="info-grid"><div><strong>Voice security</strong><span>Identify signals that may require deeper review.</span></div><div><strong>Banking relevance</strong><span>Support careful handling of high-risk customer interactions.</span></div></div></article></div><div class="col-lg-5"><article class="glass-card h-100"><p class="eyebrow">What it does</p><h2>Structured detection workflow.</h2><p>The application combines secure upload handling, preprocessing, feature extraction, machine-learning inference, result persistence, and operational logging.</p><a class="text-link" href="{{ url_for('detection.upload_form') }}">Open audio detection →</a></article></div></section>
-<section class="section-block"><div class="section-heading"><p class="eyebrow">System workflow</p><h2>How a submitted file moves through DeepShield.</h2></div><div class="architecture-flow">{% for item in ['User','Audio upload','Preprocessing','Feature extraction','ML model','Threat assessment','Result'] %}<div>{{ item }}</div>{% if not loop.last %}<span aria-hidden="true">↓</span>{% endif %}{% endfor %}</div></section>
-<section class="glass-card"><div class="row g-4"><div class="col-md-4"><h2>Audio preprocessing</h2><p>Uploaded audio is prepared for analysis by the existing preprocessing service.</p></div><div class="col-md-4"><h2>Feature extraction</h2><p>Audio features provide the inputs used by the configured detection model.</p></div><div class="col-md-4"><h2>Model inference</h2><p>The backend returns a classification and confidence score for human review.</p></div></div></section>
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Operating Model | DeepShield{% endblock %}
+{% block content %}
+<header class="public-page-header">
+  <p class="eyebrow">Operating model</p>
+  <h1>Security evidence designed for responsible review.</h1>
+  <p>DeepShield is a Flask-based fraud-intelligence platform that combines controlled media intake, modular analysis services, persisted outcomes, and auditable security events.</p>
+</header>
+
+<section class="public-section public-section--split" aria-labelledby="decision-boundary">
+  <div class="section-intro">
+    <p class="eyebrow">Decision boundary</p>
+    <h2 id="decision-boundary">A detection is not a verdict.</h2>
+    <p>Synthetic-speech classification can identify evidence that warrants additional verification. It cannot, on its own, establish fraud, identity, or customer intent.</p>
+  </div>
+  <dl class="comparison-list">
+    <div><dt>DeepShield reports</dt><dd>Classification, confidence, model version, processing status, and recorded time.</dd></div>
+    <div><dt>Human reviewers decide</dt><dd>Whether evidence is sufficient and which authorized response is appropriate.</dd></div>
+    <div><dt>Unavailable services return</dt><dd>An explicit model-required or insufficient-evidence state, never a green result.</dd></div>
+  </dl>
+</section>
+
+<section class="public-section" aria-labelledby="architecture-title">
+  <header class="section-intro">
+    <p class="eyebrow">System architecture</p>
+    <h2 id="architecture-title">Modular by design, honest by default.</h2>
+  </header>
+  <div class="architecture-table" role="list">
+    <article role="listitem">{{ icon('audio') }}<div><h3>Audio Security</h3><p>WAV validation, preprocessing, feature extraction, and deployment-aware inference.</p></div></article>
+    <article role="listitem">{{ icon('video') }}<div><h3>Video Security</h3><p>Validated intake foundation with production inference disabled until an approved model exists.</p></div></article>
+    <article role="listitem">{{ icon('identity') }}<div><h3>Identity Security</h3><p>Bounded 1:1 verification and liveness contracts; no mass-recognition positioning.</p></div></article>
+    <article role="listitem">{{ icon('risk') }}<div><h3>Risk Intelligence</h3><p>A versioned rules strategy that does not manufacture scores from missing evidence.</p></div></article>
+  </div>
+</section>
+
+<section class="callout-band">
+  <div><p class="eyebrow">Start with current capability</p><h2>Review an authorized WAV recording.</h2></div>
+  <a class="btn btn-primary" href="{{ url_for('detection.upload_form') }}">Open audio analysis {{ icon('arrow', 'button-icon') }}</a>
+</section>
 {% endblock %}

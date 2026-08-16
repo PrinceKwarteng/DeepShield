@@ -1,0 +1,45 @@
+{% extends "commercial/base_commercial.html" %}
+{% from "commercial/partials/workspace_components.html" import status_badge, detection_table, pagination %}
+{% block title %}Audio Security | DeepShield{% endblock %}
+{% block breadcrumb_label %}Audio Security{% endblock %}
+{% block workspace_content %}
+<section class="workspace-view" aria-labelledby="audio-title">
+  <header class="page-header">
+    <div><p class="eyebrow">Synthetic speech detection</p><h1 id="audio-title">Audio Security</h1><p>Operational boundaries, intake constraints, and persisted audio detection evidence.</p></div>
+    {{ status_badge(audio_status.status) }}
+  </header>
+
+  {% if not analysis_available %}
+    <section class="unavailable-state" aria-labelledby="audio-unavailable-title">
+      <div><p class="eyebrow">Inference unavailable</p><h2 id="audio-unavailable-title">An approved audio deployment is required</h2><p>{{ audio_status.detail }}</p></div>
+      <dl class="unavailable-state__facts">
+        <div><dt>API endpoint</dt><dd>{{ api_endpoint }}</dd></div>
+        <div><dt>Accepted formats</dt><dd>{{ accepted_extensions|join(', ')|upper }}</dd></div>
+        <div><dt>Maximum upload</dt><dd>{{ maximum_upload_bytes }} bytes</dd></div>
+      </dl>
+    </section>
+  {% else %}
+    <div class="metric-grid" aria-label="Audio module facts">
+      <div class="metric"><span>Module state</span><strong>{{ audio_status.status|replace('_', ' ')|title }}</strong><small>{{ audio_status.detail }}</small></div>
+      <div class="metric"><span>Registered model</span><strong>{{ audio_status.model or 'Unregistered' }}</strong><small>Version {{ audio_status.version or 'not recorded' }}</small></div>
+      <div class="metric"><span>Audio records</span><strong>{{ detection_page.total }}</strong><small>Matching persisted detections</small></div>
+      <div class="metric"><span>Upload limit</span><strong>{{ (maximum_upload_bytes / 1048576)|round(1) }} MB</strong><small>{{ accepted_extensions|join(', ')|upper }}</small></div>
+    </div>
+  {% endif %}
+
+  <div class="split-layout mt-4">
+    <section class="data-panel" aria-labelledby="audio-history-title">
+      <div class="panel-header"><div><p class="eyebrow">Evidence ledger</p><h2 id="audio-history-title">Audio detections</h2></div><span>{{ detection_page.total }} record{{ '' if detection_page.total == 1 else 's' }}</span></div>
+      {{ detection_table(detection_rows, 'Persisted audio detections') }}
+      {{ pagination(detection_page, 'Audio detection pages') }}
+    </section>
+    <aside class="data-panel" aria-labelledby="audio-pipeline-title">
+      <div class="panel-header"><div><p class="eyebrow">Processing contract</p><h2 id="audio-pipeline-title">Analysis pipeline</h2></div></div>
+      <ol class="scan-pipeline">
+        {% for stage in pipeline_stages %}<li><span>{{ loop.index }}</span><div><strong>{{ stage }}</strong><small>Configured workflow stage {{ loop.index }}</small></div></li>{% endfor %}
+      </ol>
+      <p class="pipeline-note">Endpoint: <strong>{{ api_endpoint }}</strong>. A model classification and confidence are evidence inputs; the risk engine records a separate decision.</p>
+    </aside>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "commercial/base_commercial.html" %}
+{% from "commercial/partials/workspace_components.html" import status_badge, pagination %}
+{% block title %}Audit Logs | DeepShield{% endblock %}
+{% block breadcrumb_label %}Audit Logs{% endblock %}
+{% block workspace_content %}
+<section class="workspace-view" aria-labelledby="audit-title">
+  <header class="page-header"><div><p class="eyebrow">Accountability record</p><h1 id="audit-title">Audit Logs</h1><p>Search persisted commercial security events by actor, organization, resource, result label, and date.</p></div></header>
+
+  {% if audit_result_is_derived %}<div class="notice" role="note"><strong>Result labels are derived.</strong> Success, failure, and recorded labels are mapped from the persisted event type; they are not a separate stored outcome.</div>{% endif %}
+
+  <form class="filters" method="get" aria-label="Audit log filters">
+    <div class="filter-field filter-field-grow"><label for="audit-event">Event</label><input class="form-control" id="audit-event" name="event" value="{{ audit_filters.event }}" placeholder="Search event type"></div>
+    <div class="filter-field"><label for="audit-actor">Actor</label><input class="form-control" id="audit-actor" name="actor" value="{{ audit_filters.actor }}" placeholder="Type or ID"></div>
+    <div class="filter-field"><label for="audit-organization">Organization</label><input class="form-control" id="audit-organization" name="organization" value="{{ audit_filters.organization }}" placeholder="Name or slug"></div>
+    <div class="filter-field"><label for="audit-resource">Resource</label><input class="form-control" id="audit-resource" name="resource" value="{{ audit_filters.resource }}" placeholder="Type or ID"></div>
+    <div class="filter-field"><label for="audit-result">Derived result</label><select class="form-select" id="audit-result" name="result"><option value="">All results</option>{% for option in ['SUCCESS', 'FAILURE', 'RECORDED'] %}<option value="{{ option }}" {% if audit_filters.result == option %}selected{% endif %}>{{ option|title }}</option>{% endfor %}</select></div>
+    <div class="filter-field"><label for="audit-from">From</label><input class="form-control" id="audit-from" name="date_from" type="date" value="{{ audit_filters.date_from }}"></div>
+    <div class="filter-field"><label for="audit-to">To</label><input class="form-control" id="audit-to" name="date_to" type="date" value="{{ audit_filters.date_to }}"></div>
+    <button class="btn btn-primary" type="submit">Apply filters</button>
+    <a class="btn btn-secondary" href="{{ url_for('commercial.audit_logs') }}">Clear</a>
+  </form>
+
+  <section class="data-panel" aria-labelledby="audit-ledger-title">
+    <div class="panel-header"><div><p class="eyebrow">Persisted events</p><h2 id="audit-ledger-title">Audit event ledger</h2></div><span>{{ audit_page.total }} event{{ '' if audit_page.total == 1 else 's' }}</span></div>
+    {% if audit_rows %}
+      <div class="table-scroll">
+        <table class="ds-table">
+          <caption class="visually-hidden">Commercial audit events matching the selected filters</caption>
+          <thead><tr><th scope="col">Timestamp</th><th scope="col">Event</th><th scope="col">Derived result</th><th scope="col">Actor</th><th scope="col">Organization</th><th scope="col">Resource</th><th scope="col">Source IP</th></tr></thead>
+          <tbody>
+            {% for row in audit_rows %}
+              <tr>
+                <td><time datetime="{{ row.created_at.isoformat() }}">{{ row.created_at.strftime('%Y-%m-%d %H:%M') }}</time></td>
+                <td>{{ row.event_type|replace('_', ' ')|title }}</td>
+                <td>{{ status_badge(row.result) }}</td>
+                <td>{{ row.actor_type|replace('_', ' ')|title }}{% if row.actor_id %} · {{ row.actor_id }}{% endif %}</td>
+                <td>{{ row.organization_name or ('Organization ' ~ row.organization_id) }}</td>
+                <td>{{ row.resource_type|replace('_', ' ')|title if row.resource_type else 'Not recorded' }}{% if row.resource_id %} · {{ row.resource_id }}{% endif %}</td>
+                <td>{{ row.ip_address or 'Not recorded' }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state"><p class="eyebrow">No persisted events</p><h3>No audit logs match these filters</h3><p>Change the filters to inspect another portion of the commercial audit record.</p></div>
+    {% endif %}
+    {{ pagination(audit_page, 'Audit log pages') }}
+  </section>
+</section>
+{% endblock %}

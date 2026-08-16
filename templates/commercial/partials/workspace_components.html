@@ -1,0 +1,79 @@
+{% macro status_badge(value) -%}
+  {% set normalized = (value or 'NOT RECORDED')|upper %}
+  {% if normalized in ['OPERATIONAL', 'ACTIVE', 'COMPLETED', 'SUCCESS', 'EVALUATED', 'DEPLOYED', 'PRODUCTION'] %}
+    {% set variant = 'success' %}
+  {% elif normalized in ['CRITICAL', 'FAILURE', 'FAILED', 'REJECTED', 'DENIED', 'ERROR'] %}
+    {% set variant = 'danger' %}
+  {% elif normalized in ['DEGRADED', 'UNAVAILABLE', 'NOT CONFIGURED', 'MODEL REQUIRED', 'MODEL NOT AVAILABLE', 'MODEL_NOT_AVAILABLE', 'REVIEW REQUIRED', 'REVIEW_REQUIRED', 'INSUFFICIENT EVIDENCE', 'INSUFFICIENT_EVIDENCE', 'CANDIDATE', 'INACTIVE', 'HIGH'] %}
+    {% set variant = 'warning' %}
+  {% elif normalized in ['MEDIUM', 'RECORDED'] %}
+    {% set variant = 'info' %}
+  {% else %}
+    {% set variant = 'neutral' %}
+  {% endif %}
+  <span class="status-badge status-badge--{{ variant }}">{{ normalized|replace('_', ' ') }}</span>
+{%- endmacro %}
+
+{% macro pagination(pager, label='Pagination') -%}
+  {% if pager and pager.pages > 1 %}
+    <nav class="pagination" aria-label="{{ label }}">
+      {% if pager.has_prev %}
+        {% set previous_args = request.args.to_dict() %}
+        {% set _ = previous_args.update({'page': pager.prev_num, 'per_page': pager.per_page}) %}
+        <a class="pagination-link" href="{{ url_for(request.endpoint, **previous_args) }}" rel="prev">Previous</a>
+      {% else %}
+        <span class="pagination-gap" aria-disabled="true">Previous</span>
+      {% endif %}
+      <span class="pagination-link active" aria-current="page">{{ pager.page }} of {{ pager.pages }}</span>
+      {% if pager.has_next %}
+        {% set next_args = request.args.to_dict() %}
+        {% set _ = next_args.update({'page': pager.next_num, 'per_page': pager.per_page}) %}
+        <a class="pagination-link" href="{{ url_for(request.endpoint, **next_args) }}" rel="next">Next</a>
+      {% else %}
+        <span class="pagination-gap" aria-disabled="true">Next</span>
+      {% endif %}
+    </nav>
+  {% endif %}
+{%- endmacro %}
+
+{% macro detection_table(rows, caption='Persisted detections') -%}
+  {% if rows %}
+    <div class="table-scroll">
+      <table class="ds-table">
+        <caption class="visually-hidden">{{ caption }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Detection</th>
+            <th scope="col">Created</th>
+            <th scope="col">Organization</th>
+            <th scope="col">Media</th>
+            <th scope="col">Detection status</th>
+            <th scope="col">Model classification</th>
+            <th scope="col">Model confidence</th>
+            <th scope="col">Risk decision</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr data-row-href="{{ url_for('commercial.detection_detail', scan_id=row.scan_id) }}">
+              <td><a href="{{ url_for('commercial.detection_detail', scan_id=row.scan_id) }}">{{ row.scan_id }}</a></td>
+              <td>{% if row.created_at %}<time datetime="{{ row.created_at.isoformat() }}">{{ row.created_at.strftime('%Y-%m-%d %H:%M') }}</time>{% else %}Not recorded{% endif %}</td>
+              <td>{{ row.organization_name or ('Organization ' ~ row.organization_id) }}</td>
+              <td>{{ row.media_type|upper }}</td>
+              <td>{{ status_badge(row.status) }}</td>
+              <td>{{ row.classification|replace('_', ' ')|title if row.classification else 'No model output' }}</td>
+              <td>{{ ('%.1f%%'|format(row.confidence * 100)) if row.confidence is not none else 'Not produced' }}</td>
+              <td>{{ status_badge(row.risk_level or row.risk_status or 'NOT ASSESSED') }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state empty-state-compact">
+      <p class="eyebrow">No persisted records</p>
+      <h3>No detections match this view</h3>
+      <p>Completed API analyses will appear here when they satisfy the current scope and filters.</p>
+    </div>
+  {% endif %}
+{%- endmacro %}

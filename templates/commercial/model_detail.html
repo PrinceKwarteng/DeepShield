@@ -1,0 +1,57 @@
+{% extends "commercial/base_commercial.html" %}
+{% from "commercial/partials/workspace_components.html" import status_badge %}
+{% block title %}{{ model_version.model_name }} {{ model_version.version }} | DeepShield{% endblock %}
+{% block breadcrumb_label %}Model Detail{% endblock %}
+{% block workspace_content %}
+<article class="workspace-view" aria-labelledby="model-detail-title">
+  <header class="page-header">
+    <div><p class="eyebrow">Model governance record</p><h1 id="model-detail-title">{{ model_version.model_name }} {{ model_version.version }}</h1><p>Sanitized registry metadata, validation evidence, preprocessing identity, and runtime deployment facts.</p></div>
+    {{ status_badge(model_version.status) }}
+  </header>
+
+  <div class="metric-grid" aria-label="Model governance summary">
+    <div class="metric"><span>Model type</span><strong>{{ model_version.model_type|replace('_', ' ')|title }}</strong><small>{{ model_version.task }}</small></div>
+    <div class="metric"><span>Registry status</span><strong>{{ deployment_facts.status|replace('_', ' ')|title }}</strong><small>{{ 'Deployment state recorded' if deployment_facts.is_deployed else 'Not marked deployed' }}</small></div>
+    <div class="metric"><span>Runtime configured</span><strong>{{ 'Yes' if deployment_facts.configured_for_runtime else 'No' }}</strong><small>Registry, type, and configured artifact check</small></div>
+    <div class="metric"><span>Validation evidence</span><strong>{{ 'Recorded' if validation_facts.available else 'Absent' }}</strong><small>Sanitized registry metadata</small></div>
+  </div>
+
+  <div class="split-layout detail-layout">
+    <section class="data-panel" aria-labelledby="model-identity-heading">
+      <div class="panel-header"><div><p class="eyebrow">Registry identity</p><h2 id="model-identity-heading">Model record</h2></div></div>
+      <dl class="detail-list">
+        <div><dt>Model ID</dt><dd>{{ model_version.model_id }}</dd></div>
+        <div><dt>Model name</dt><dd>{{ model_version.model_name }}</dd></div>
+        <div><dt>Version</dt><dd>{{ model_version.version }}</dd></div>
+        <div><dt>Task</dt><dd>{{ model_version.task }}</dd></div>
+        <div><dt>Created</dt><dd>{% if model_version.created_at %}<time datetime="{{ model_version.created_at.isoformat() }}">{{ model_version.created_at.strftime('%Y-%m-%d %H:%M') }}</time>{% else %}Not recorded{% endif %}</dd></div>
+        <div><dt>Deployed</dt><dd>{% if deployment_facts.deployed_at %}<time datetime="{{ deployment_facts.deployed_at.isoformat() }}">{{ deployment_facts.deployed_at.strftime('%Y-%m-%d %H:%M') }}</time>{% else %}Not recorded{% endif %}</dd></div>
+      </dl>
+    </section>
+
+    <section class="data-panel" aria-labelledby="model-contract-heading">
+      <div class="panel-header"><div><p class="eyebrow">Execution contract</p><h2 id="model-contract-heading">Preprocessing and artifact</h2></div></div>
+      <dl class="detail-list">
+        <div><dt>Preprocessing recorded</dt><dd>{{ 'Yes' if preprocessing_facts.recorded else 'No' }}</dd></div>
+        <div><dt>Preprocessing version</dt><dd>{{ preprocessing_facts.version or 'Not recorded' }}</dd></div>
+        <div><dt>Artifact reference</dt><dd>{{ model_version.artifact_reference or ('Redacted' if artifact_reference_redacted else 'Not recorded') }}</dd></div>
+        <div><dt>Reference redacted</dt><dd>{{ 'Yes' if artifact_reference_redacted else 'No' }}</dd></div>
+        <div><dt>Artifact loaded by this view</dt><dd>{{ 'Yes' if artifact_was_loaded else 'No' }}</dd></div>
+      </dl>
+      <p class="panel-note">This view never opens an artifact and never exposes credentialed URLs or absolute storage paths.</p>
+    </section>
+  </div>
+
+  <section class="data-panel mt-4" aria-labelledby="validation-heading">
+    <div class="panel-header"><div><p class="eyebrow">Recorded evidence</p><h2 id="validation-heading">Validation metadata</h2></div>{{ status_badge('RECORDED' if validation_facts.available else 'NOT RECORDED') }}</div>
+    {% if validation_facts.available %}
+      <pre aria-label="Sanitized validation metrics"><code>{{ validation_facts.metrics|tojson(indent=2) }}</code></pre>
+    {% else %}
+      <div class="empty-state empty-state-compact"><p class="eyebrow">No validation metadata</p><h3>Validation evidence is not recorded</h3><p>Registry presence and deployment status do not substitute for validation evidence.</p></div>
+    {% endif %}
+    <p class="evidence-note">Metrics are displayed as recorded metadata. They do not establish production suitability beyond the documented validation scope.</p>
+  </section>
+
+  <div class="action-row"><a class="btn btn-secondary" href="{{ url_for('commercial.models') }}">Back to model registry</a></div>
+</article>
+{% endblock %}

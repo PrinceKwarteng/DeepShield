@@ -1,0 +1,32 @@
+{% extends "commercial/base_commercial.html" %}
+{% from "commercial/partials/workspace_components.html" import status_badge, detection_table, pagination %}
+{% block title %}Video Security | DeepShield{% endblock %}
+{% block breadcrumb_label %}Video Security{% endblock %}
+{% block workspace_content %}
+<section class="workspace-view" aria-labelledby="video-title">
+  <header class="page-header">
+    <div><p class="eyebrow">Temporal media analysis</p><h1 id="video-title">Video Security</h1><p>Validated service boundaries and persisted video intake records.</p></div>
+    {{ status_badge(service_state.status) }}
+  </header>
+
+  {% if not analysis_available %}
+    <section class="unavailable-state" aria-labelledby="video-unavailable-title">
+      <div><p class="eyebrow">Capability boundary</p><h2 id="video-unavailable-title">Video inference is not available</h2><p>No validated production video inference service is deployed. Existing records remain visible without fabricating classifications or confidence.</p></div>
+      <dl class="unavailable-state__facts">
+        <div><dt>Service status</dt><dd>{{ service_state.status|replace('_', ' ') }}</dd></div>
+        <div><dt>Accepted formats</dt><dd>{{ accepted_extensions|join(', ')|upper }}</dd></div>
+        <div><dt>Maximum upload</dt><dd>{{ maximum_upload_bytes }} bytes</dd></div>
+        <div><dt>Maximum duration</dt><dd>{{ maximum_duration_seconds }} seconds</dd></div>
+        <div><dt>Reserved endpoint</dt><dd>{{ api_endpoint }}</dd></div>
+      </dl>
+    </section>
+  {% endif %}
+
+  <section class="data-panel mt-4" aria-labelledby="video-history-title">
+    <div class="panel-header"><div><p class="eyebrow">Persisted intake</p><h2 id="video-history-title">Video detections</h2></div><span>{{ detection_page.total }} record{{ '' if detection_page.total == 1 else 's' }}</span></div>
+    {{ detection_table(detection_rows, 'Persisted video detections') }}
+    {{ pagination(detection_page, 'Video detection pages') }}
+    <p class="evidence-note">Unavailable inference produces no model classification or confidence and must not be treated as a low-risk decision.</p>
+  </section>
+</section>
+{% endblock %}

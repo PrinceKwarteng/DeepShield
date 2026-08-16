@@ -1,1 +1,33 @@
-{% extends "base.html" %}{% block content %}<section class="admin-login glass-card"><p class="eyebrow">Restricted access</p><h1>Admin Security Center</h1><p>Sign in with an authorized administrator account.</p><form method="post"><label class="form-label" for="username">Username</label><input class="form-control" id="username" name="username" required autocomplete="username"><label class="form-label mt-3" for="password">Password</label><input class="form-control" id="password" name="password" type="password" required autocomplete="current-password"><button class="btn btn-primary w-100 mt-4">Secure sign in</button></form></section>{% endblock %}
+{% extends "commercial/base_commercial.html" %}
+
+{% block title %}Administrator sign in | DeepShield{% endblock %}
+{% block breadcrumb_label %}Administrator sign in{% endblock %}
+
+{% block workspace_content %}
+<section class="admin-login auth-shell" aria-labelledby="admin-login-title">
+  <div class="data-panel auth-panel">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">Restricted workspace</p>
+        <h1 id="admin-login-title">Admin Security Center</h1>
+        <p>Sign in with an authorized administrator account to review system evidence and security events.</p>
+      </div>
+      <span class="status-badge status-badge-neutral">Authorized access only</span>
+    </header>
+
+    <form method="post" class="auth-form">
+      <div class="form-field">
+        <label class="form-label" for="username">Username</label>
+        <input class="form-control" id="username" name="username" required autocomplete="username" autofocus>
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="password">Password</label>
+        <input class="form-control" id="password" name="password" type="password" required autocomplete="current-password">
+      </div>
+      <button class="btn btn-primary" type="submit">Secure sign in</button>
+    </form>
+
+    <p class="panel-note">Login attempts are recorded in the security audit log. Access is limited to active administrator accounts.</p>
+  </div>
+</section>
+{% endblock %}

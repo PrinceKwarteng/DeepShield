@@ -2,9 +2,14 @@ from app.extensions import db
 from app.models import AdminUser, AuditLog, DetectionResult
 
 
-def create_admin(app, active=True):
+def create_admin(app, active=True, role="admin"):
     with app.app_context():
-        user = AdminUser(username="securityadmin", email="admin@example.com", is_active=active)
+        user = AdminUser(
+            username="securityadmin",
+            email="admin@example.com",
+            is_active=active,
+            role=role,
+        )
         user.set_password("SafePass123!")
         db.session.add(user)
         db.session.commit()
@@ -32,6 +37,37 @@ def test_failed_and_inactive_admin_login(app, client):
     assert response.status_code == 401
     with app.app_context():
         assert AuditLog.query.filter_by(event_type="ADMIN_LOGIN_FAILED").count() == 1
+
+
+def test_non_admin_role_cannot_authenticate_or_reuse_a_session(app, client):
+    user_id = create_admin(app, role="read_only")
+
+    assert login(client).status_code == 401
+    with client.session_transaction() as flask_session:
+        flask_session["admin_user_id"] = user_id
+        flask_session["admin_username"] = "securityadmin"
+
+    response = client.get("/security-center/overview")
+    assert response.status_code == 302
+    assert "/admin/login" in response.headers["Location"]
+
+
+def test_admin_login_rejects_external_next_redirect(app, client):
+    create_admin(app)
+
+    external = client.post(
+        "/admin/login?next=https://attacker.example/path",
+        data={"username": "securityadmin", "password": "SafePass123!"},
+    )
+    assert external.status_code == 302
+    assert external.headers["Location"].endswith("/admin/dashboard")
+
+    client.post("/admin/logout")
+    internal = client.post(
+        "/admin/login?next=/security-center/overview",
+        data={"username": "securityadmin", "password": "SafePass123!"},
+    )
+    assert internal.headers["Location"].endswith("/security-center/overview")
 
 
 def test_admin_dashboard_detection_detail_and_logout(app, client):
