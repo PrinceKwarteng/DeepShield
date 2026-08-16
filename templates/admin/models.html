@@ -1,1 +1,49 @@
-{% extends "admin/base_admin.html" %}{% block admin_content %}<p class="eyebrow">Deployment status</p><h1>Model information</h1><div class="glass-card">{% if metadata %}{% if metadata.load_error %}<p>{{ metadata.load_error }}</p>{% else %}<dl class="result-list">{% for key,value in metadata.items() %}<div><dt>{{ key|replace('_',' ')|title }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>{% endif %}{% else %}<h2>Model status: Not trained / Model unavailable</h2><p>No production artifact is present at <code>{{ model_path }}</code>. No evaluation metrics are displayed.</p>{% endif %}</div>{% endblock %}
+{% extends "admin/base_admin.html" %}
+
+{% block admin_content %}
+<header class="page-header">
+  <div>
+    <p class="eyebrow">Deployment evidence</p>
+    <h1>Model information</h1>
+    <p>Inspect metadata exposed by the configured detection artifact.</p>
+  </div>
+  <span class="status-badge status-badge-{{ 'success' if metadata and not metadata.load_error else 'warning' }}">{{ 'Metadata available' if metadata and not metadata.load_error else 'Model unavailable' }}</span>
+</header>
+
+{% if metadata %}
+  {% if metadata.load_error %}
+    <section class="data-panel empty-state" aria-labelledby="model-error-title">
+      <span class="status-badge status-badge-warning">Artifact error</span>
+      <h2 id="model-error-title">Model metadata could not be loaded</h2>
+      <p>{{ metadata.load_error }}</p>
+      <p>No model performance claim is shown while the configured artifact cannot be inspected.</p>
+    </section>
+  {% else %}
+    <section class="data-panel" aria-labelledby="model-metadata-title">
+      <header class="panel-header">
+        <div>
+          <p class="eyebrow">Artifact metadata</p>
+          <h2 id="model-metadata-title">Configured model</h2>
+        </div>
+      </header>
+      <dl class="detail-list">
+        {% for key, value in metadata.items() %}
+          <div>
+            <dt>{{ key|replace('_', ' ')|title }}</dt>
+            <dd>{{ value }}</dd>
+          </div>
+        {% endfor %}
+      </dl>
+    </section>
+  {% endif %}
+{% else %}
+  <section class="data-panel empty-state" aria-labelledby="model-unavailable-title">
+    <span class="status-badge status-badge-warning">Not deployed</span>
+    <h2 id="model-unavailable-title">Model status: Not trained / Model unavailable</h2>
+    <p>No production artifact is present at <code>{{ model_path }}</code>.</p>
+    <p>No evaluation metrics or operational model claims are displayed without a readable artifact and its metadata.</p>
+  </section>
+{% endif %}
+
+<p class="evidence-note">Artifact metadata describes the configured deployment. It does not by itself validate model performance in production.</p>
+{% endblock %}

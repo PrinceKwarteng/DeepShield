@@ -1,0 +1,26 @@
+{% extends "commercial/base_commercial.html" %}
+{% from "commercial/partials/workspace_components.html" import status_badge, pagination %}
+{% block title %}Organizations | DeepShield{% endblock %}
+{% block breadcrumb_label %}Organizations{% endblock %}
+{% block workspace_content %}
+<section class="workspace-view" aria-labelledby="organizations-title">
+  <header class="page-header"><div><p class="eyebrow">Tenant directory</p><h1 id="organizations-title">Organizations</h1><p>Persisted organization status with related detection, user, credential, and latest-activity counts.</p></div></header>
+
+  <form class="filters" method="get" aria-label="Organization filters">
+    <div class="filter-field filter-field-grow"><label for="organization-q">Organization</label><input class="form-control" id="organization-q" name="q" value="{{ organization_filters.q }}" placeholder="Search name or slug"></div>
+    <div class="filter-field"><label for="organization-status">Status</label><select class="form-select" id="organization-status" name="status"><option value="">All statuses</option><option value="active" {% if organization_filters.status|lower == 'active' %}selected{% endif %}>Active</option><option value="inactive" {% if organization_filters.status|lower == 'inactive' %}selected{% endif %}>Inactive</option></select></div>
+    <button class="btn btn-primary" type="submit">Apply filters</button>
+    <a class="btn btn-secondary" href="{{ url_for('commercial.organizations') }}">Clear</a>
+  </form>
+
+  <section class="data-panel" aria-labelledby="organization-ledger-title">
+    <div class="panel-header"><div><p class="eyebrow">Persisted tenants</p><h2 id="organization-ledger-title">Organization directory</h2></div><span>{{ organization_page.total }} organization{{ '' if organization_page.total == 1 else 's' }}</span></div>
+    {% if organization_rows %}
+      <div class="table-scroll"><table class="ds-table"><caption class="visually-hidden">Organizations matching the selected filters</caption><thead><tr><th scope="col">Organization</th><th scope="col">Status</th><th scope="col">Users</th><th scope="col">Active credentials</th><th scope="col">Detections</th><th scope="col">Last detection activity</th><th scope="col">Created</th></tr></thead><tbody>{% for organization in organization_rows %}<tr><td><a href="{{ url_for('commercial.organization_detail', organization_id=organization.id) }}">{{ organization.name }}</a><br><small>{{ organization.slug }}</small></td><td>{{ status_badge('ACTIVE' if organization.is_active else 'INACTIVE') }}</td><td>{{ organization.user_count }}</td><td>{{ organization.active_credential_count }}</td><td>{{ organization.detection_count }}</td><td>{% if organization.last_activity %}<time datetime="{{ organization.last_activity.isoformat() }}">{{ organization.last_activity.strftime('%Y-%m-%d %H:%M') }}</time>{% else %}No detection activity{% endif %}</td><td><time datetime="{{ organization.created_at.isoformat() }}">{{ organization.created_at.strftime('%Y-%m-%d') }}</time></td></tr>{% endfor %}</tbody></table></div>
+    {% else %}
+      <div class="empty-state"><p class="eyebrow">No tenant records</p><h3>No organizations match these filters</h3><p>Clear or change the filters to inspect the persisted tenant directory.</p></div>
+    {% endif %}
+    {{ pagination(organization_page, 'Organization pages') }}
+  </section>
+</section>
+{% endblock %}

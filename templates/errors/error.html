@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}{{ status_code }} | DeepShield{% endblock %}
+{% block content %}
+<section class="error-state" aria-labelledby="error-title">
+  <span class="error-state__code">{{ status_code }}</span>
+  <div>
+    <p class="eyebrow">Request status</p>
+    <h1 id="error-title">{{ error_title }}</h1>
+    <p>{{ error_message }}</p>
+    <div class="action-row"><a class="btn btn-primary" href="{{ url_for('main.index') }}">Return to overview {{ icon('arrow', 'button-icon') }}</a><a class="btn btn-secondary" href="{{ url_for('main.contact') }}">Contact support</a></div>
+  </div>
+</section>
+{% endblock %}

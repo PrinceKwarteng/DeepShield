@@ -1,0 +1,59 @@
+{% extends "commercial/base_commercial.html" %}
+{% from "commercial/partials/workspace_components.html" import status_badge, pagination %}
+{% block title %}Risk Intelligence | DeepShield{% endblock %}
+{% block breadcrumb_label %}Risk Intelligence{% endblock %}
+{% block workspace_content %}
+<section class="workspace-view" aria-labelledby="risk-title">
+  <header class="page-header">
+    <div><p class="eyebrow">Decision support</p><h1 id="risk-title">Risk Intelligence</h1><p>Persisted rule-engine decisions. Risk levels and scores are distinct from model classifications, confidence values, and real-world certainty.</p></div>
+    <span class="status-badge status-badge--info">Strategy {{ risk_strategy_version }}</span>
+  </header>
+
+  <div class="metric-grid" aria-label="Risk assessment totals">
+    <div class="metric metric-alert"><span>Critical</span><strong>{{ risk_distribution.CRITICAL }}</strong><small>Recorded critical decisions</small></div>
+    <div class="metric"><span>High</span><strong>{{ risk_distribution.HIGH }}</strong><small>Recorded high decisions</small></div>
+    <div class="metric"><span>Review required</span><strong>{{ risk_distribution.REVIEW_REQUIRED }}</strong><small>Manual review level</small></div>
+    <div class="metric"><span>Insufficient evidence</span><strong>{{ risk_distribution.INSUFFICIENT_EVIDENCE }}</strong><small>No supported clearance</small></div>
+  </div>
+
+  <form class="filters" method="get" aria-label="Risk assessment filters">
+    <div class="filter-field filter-field-grow"><label for="risk-q">Detection ID</label><input class="form-control" id="risk-q" name="q" value="{{ risk_filters.q }}" placeholder="Search scan ID"></div>
+    <div class="filter-field"><label for="risk-level">Risk level</label><select class="form-select" id="risk-level" name="level"><option value="">All levels</option>{% for option in ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'REVIEW_REQUIRED'] %}<option value="{{ option }}" {% if risk_filters.level|upper == option %}selected{% endif %}>{{ option|replace('_', ' ')|title }}</option>{% endfor %}</select></div>
+    <div class="filter-field"><label for="risk-status">Decision status</label><select class="form-select" id="risk-status" name="status"><option value="">All statuses</option>{% for option in ['EVALUATED', 'INSUFFICIENT_EVIDENCE'] %}<option value="{{ option }}" {% if risk_filters.status|upper == option %}selected{% endif %}>{{ option|replace('_', ' ')|title }}</option>{% endfor %}</select></div>
+    <div class="filter-field"><label for="risk-media">Media</label><input class="form-control" id="risk-media" name="media" value="{{ risk_filters.media }}" placeholder="audio or video"></div>
+    <div class="filter-field"><label for="risk-from">From</label><input class="form-control" id="risk-from" name="date_from" type="date" value="{{ risk_filters.date_from }}"></div>
+    <div class="filter-field"><label for="risk-to">To</label><input class="form-control" id="risk-to" name="date_to" type="date" value="{{ risk_filters.date_to }}"></div>
+    <button class="btn btn-primary" type="submit">Apply filters</button>
+    <a class="btn btn-secondary" href="{{ url_for('commercial.risk_intelligence') }}">Clear</a>
+  </form>
+
+  <section class="data-panel" aria-labelledby="risk-ledger-title">
+    <div class="panel-header"><div><p class="eyebrow">Decision ledger</p><h2 id="risk-ledger-title">Risk assessments</h2></div><span>{{ risk_page.total }} record{{ '' if risk_page.total == 1 else 's' }}</span></div>
+    {% if risk_rows %}
+      <div class="table-scroll">
+        <table class="ds-table">
+          <caption class="visually-hidden">Persisted risk assessments matching the selected filters</caption>
+          <thead><tr><th scope="col">Detection</th><th scope="col">Created</th><th scope="col">Media</th><th scope="col">Risk level</th><th scope="col">Risk score</th><th scope="col">Decision status</th><th scope="col">Strategy</th></tr></thead>
+          <tbody>
+            {% for row in risk_rows %}
+              <tr>
+                <td>{% if row.scan_id %}<a href="{{ url_for('commercial.detection_detail', scan_id=row.scan_id) }}">{{ row.scan_id }}</a>{% else %}Detection unavailable{% endif %}</td>
+                <td>{% if row.created_at %}<time datetime="{{ row.created_at.isoformat() }}">{{ row.created_at.strftime('%Y-%m-%d %H:%M') }}</time>{% else %}Not recorded{% endif %}</td>
+                <td>{{ row.media_type|upper if row.media_type else 'Not recorded' }}</td>
+                <td>{{ status_badge(row.assessment.level or 'NOT ASSIGNED') }}</td>
+                <td>{{ row.assessment.score if row.assessment.score is not none else 'Not produced' }}</td>
+                <td>{{ status_badge(row.assessment.status) }}</td>
+                <td>{{ row.assessment.strategy_version }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state"><p class="eyebrow">No persisted decisions</p><h3>No risk assessments match these filters</h3><p>Change the filters or wait for a supported detection workflow to create a rule-engine assessment.</p></div>
+    {% endif %}
+    {{ pagination(risk_page, 'Risk assessment pages') }}
+    <p class="evidence-note">A missing score is displayed as “Not produced”; it is never converted to zero or presented as low risk.</p>
+  </section>
+</section>
+{% endblock %}

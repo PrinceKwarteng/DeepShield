@@ -1,8 +1,59 @@
-{% extends "base.html" %}{% block title %}Security Assessment | DeepShield{% endblock %}{% block content %}
-{% set is_real = result.prediction == 'real' %}{% set is_threat = result.prediction == 'deepfake' %}
-<header class="page-heading"><p class="eyebrow">AI security assessment</p><h1>Detection result</h1><p>Review this model-assisted assessment alongside your established verification procedures.</p></header>
-<section class="verdict-panel {{ 'safe' if is_real else 'danger' if is_threat else 'neutral' }}"><div><p class="eyebrow">{{ 'Low risk' if is_real else 'High risk' if is_threat else 'Unknown result' }}</p><h2>{{ 'AUTHENTIC VOICE' if is_real else 'THREAT DETECTED' if is_threat else 'RESULT REQUIRES REVIEW' }}</h2><p>{{ 'Audio classified as authentic by the selected detection model. Continue with normal verification procedures.' if is_real else 'Potential synthetic audio detected. Do not rely on this audio as authentication evidence. Escalate for additional verification.' if is_threat else 'The returned prediction is not a standard DeepShield classification. Review the scan details and verify independently.' }}</p></div><div class="verdict-symbol" aria-hidden="true">{{ '✓' if is_real else '!' if is_threat else '?' }}</div></section>
-<section class="row g-4 mt-1"><div class="col-lg-5"><article class="glass-card confidence-card"><p class="eyebrow">Model confidence</p><div class="confidence-ring" style="--confidence: {{ (result.confidence * 100)|round(0) }}"><div><strong>{{ "%.2f"|format(result.confidence * 100) }}%</strong><span>confidence</span></div></div><p>Confidence expresses the model's score, not certainty.</p></article></div><div class="col-lg-7"><article class="glass-card"><p class="eyebrow">Scan record</p><dl class="result-list"><div><dt>Prediction</dt><dd><span class="result-chip {{ 'safe' if is_real else 'danger' if is_threat else 'neutral' }}">{{ result.prediction|replace('_', ' ')|title }}</span></dd></div><div><dt>Filename</dt><dd>{{ result.filename }}</dd></div><div><dt>Scan timestamp</dt><dd>{{ result.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</dd></div><div><dt>Model status</dt><dd>{{ 'Loaded for analysis' if model_loaded else 'Model artifact unavailable' }}</dd></div></dl></article></div></section>
-{% if not model_loaded %}<div class="operational-alert mt-4" role="alert"><strong>Model attention required</strong><p>No trained model artifact was found. Add training data and train a model before relying on the prediction workflow.</p><code>python -m training.train_svm --dataset dataset/processed --model-path model/deepfake_detector.joblib</code></div>{% endif %}
-<div class="mt-4"><a class="btn btn-primary" href="{{ url_for('detection.upload_form') }}">Analyze another WAV <span aria-hidden="true">→</span></a></div>
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Audio Assessment | DeepShield{% endblock %}
+{% block content %}
+{% set is_real = result.prediction == 'real' %}
+{% set is_threat = result.prediction == 'deepfake' %}
+{% set is_available = model_loaded and (is_real or is_threat) %}
+<header class="public-page-header public-page-header--with-status">
+  <div><p class="eyebrow">Audio Security / Assessment</p><h1>Analysis record</h1><p>Review the model output, provenance, and operational limits before deciding what action is appropriate.</p></div>
+  <span class="status-badge {{ 'status-badge--success' if is_available else 'status-badge--warning' }}"><span aria-hidden="true">{{ '✓' if is_available else '!' }}</span>{{ 'Processing completed' if is_available else 'Evidence unavailable' }}</span>
+</header>
+
+<section class="assessment-banner {{ 'assessment-banner--critical' if is_threat else 'assessment-banner--review' if is_real else 'assessment-banner--unavailable' }}" aria-labelledby="assessment-title">
+  <div>
+    <p class="eyebrow">Model assessment</p>
+    <h2 id="assessment-title">{{ 'Synthetic-audio classification produced' if is_threat else 'No synthetic-audio evidence detected' if is_real else 'Model evidence unavailable' }}</h2>
+    <p>{% if is_threat %}The deployed model classified this recording as synthetic or manipulated. Escalate for additional verification; this result does not by itself confirm fraud.{% elif is_real %}The deployed model classified this recording as real. This result does not establish identity or guarantee that the interaction is legitimate.{% else %}No deployed model produced a supported classification. Do not interpret this processing outcome as a low-risk result.{% endif %}</p>
+  </div>
+  <span class="status-badge {{ 'status-badge--danger' if is_threat else 'status-badge--info' if is_real else 'status-badge--warning' }}">{{ 'Model output: synthetic' if is_threat else 'Model output: real' if is_real else 'Model required' }}</span>
+</section>
+
+<div class="assessment-layout">
+  <section class="evidence-panel" aria-labelledby="evidence-title">
+    <div class="panel-header"><div><p class="eyebrow">Evidence</p><h2 id="evidence-title">Audio analysis</h2></div></div>
+    {% if is_available %}
+      <div class="confidence-row">
+        <div><span>Model confidence</span><strong>{{ '%.2f'|format(result.confidence * 100) }}%</strong></div>
+        <div class="confidence-track" role="meter" aria-label="Model confidence" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (result.confidence * 100)|round(2) }}"><span style="width: {{ (result.confidence * 100)|round(2) }}%"></span></div>
+        <p>Confidence is the selected model's score for its classification, not certainty about fraud or identity.</p>
+      </div>
+    {% else %}
+      <div class="empty-state empty-state-compact"><h3>No confidence score is available.</h3><p>No deployed model returned a supported classification for this scan.</p></div>
+    {% endif %}
+    <dl class="detail-list">
+      <div><dt>Classification</dt><dd><span class="status-badge {{ 'status-badge--danger' if is_threat else 'status-badge--info' if is_real else 'status-badge--warning' }}">{{ result.prediction|replace('_', ' ')|title if is_available else 'Not available' }}</span></dd></div>
+      <div><dt>Model status</dt><dd>{{ 'Available for this analysis' if model_loaded else 'Production artifact unavailable' }}</dd></div>
+      <div><dt>Model version</dt><dd>{{ result.model_version or 'Not available' }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="evidence-panel" aria-labelledby="record-title">
+    <div class="panel-header"><div><p class="eyebrow">Provenance</p><h2 id="record-title">Scan record</h2></div></div>
+    <dl class="detail-list">
+      <div><dt>Scan ID</dt><dd><code>{{ result.scan_id or ('legacy-' ~ result.id) }}</code></dd></div>
+      <div><dt>Filename</dt><dd>{{ result.filename }}</dd></div>
+      <div><dt>Media type</dt><dd>Audio / WAV</dd></div>
+      <div><dt>Recorded</dt><dd><time datetime="{{ result.created_at.isoformat() }}">{{ result.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</time></dd></div>
+      <div><dt>Processing status</dt><dd>{{ 'Completed' if is_available else 'Completed without model evidence' }}</dd></div>
+    </dl>
+  </section>
+</div>
+
+<section class="recommendation-panel" aria-labelledby="recommendation-title">
+  {{ icon('risk') }}
+  <div><p class="eyebrow">Security recommendation</p><h2 id="recommendation-title">{{ 'Escalate for independent verification' if is_threat else 'Continue established verification controls' if is_real else 'Deploy an approved model before relying on audio analysis' }}</h2><p>{{ 'Use another authorized channel and review the surrounding transaction context.' if is_threat else 'A real classification is one signal only; maintain normal authentication and fraud controls.' if is_real else 'The system cannot provide synthetic-audio evidence without a deployed production artifact.' }}</p></div>
+</section>
+
+<div class="action-row"><a class="btn btn-primary" href="{{ url_for('detection.upload_form') }}">Analyze another WAV {{ icon('arrow', 'button-icon') }}</a><a class="btn btn-secondary" href="{{ url_for('commercial.security_center') }}">Security Center</a></div>
 {% endblock %}

@@ -1,0 +1,44 @@
+{% extends "commercial/base_commercial.html" %}
+{% from "commercial/partials/workspace_components.html" import status_badge, detection_table, pagination %}
+{% block title %}Identity Security | DeepShield{% endblock %}
+{% block breadcrumb_label %}Identity Security{% endblock %}
+{% block workspace_content %}
+<section class="workspace-view" aria-labelledby="identity-title">
+  <header class="page-header">
+    <div><p class="eyebrow">Verification boundaries</p><h1 id="identity-title">Identity Security</h1><p>Strict 1:1 face verification and liveness service state. Person identification is intentionally outside this system.</p></div>
+    {{ status_badge('UNAVAILABLE' if not face_verification.available or not liveness.available else 'OPERATIONAL') }}
+  </header>
+
+  <div class="health-grid">
+    <section class="data-panel" aria-labelledby="face-title">
+      <div class="panel-header"><div><p class="eyebrow">One-to-one comparison</p><h2 id="face-title">Face verification</h2></div>{{ status_badge(face_verification.status) }}</div>
+      <dl class="detail-list">
+        <div><dt>Service available</dt><dd>{{ 'Yes' if face_verification.available else 'No' }}</dd></div>
+        <div><dt>Model version</dt><dd>{{ face_verification.model_version or 'Not recorded' }}</dd></div>
+        <div><dt>Verification outcome</dt><dd>{{ face_verification.outcome or 'Not produced' }}</dd></div>
+        <div><dt>Model confidence</dt><dd>{{ ('%.1f%%'|format(face_verification.confidence * 100)) if face_verification.confidence is not none else 'Not produced' }}</dd></div>
+      </dl>
+    </section>
+    <section class="data-panel" aria-labelledby="liveness-title">
+      <div class="panel-header"><div><p class="eyebrow">Presentation-attack check</p><h2 id="liveness-title">Liveness detection</h2></div>{{ status_badge(liveness.status) }}</div>
+      <dl class="detail-list">
+        <div><dt>Service available</dt><dd>{{ 'Yes' if liveness.available else 'No' }}</dd></div>
+        <div><dt>Model version</dt><dd>{{ liveness.model_version or 'Not recorded' }}</dd></div>
+        <div><dt>Liveness outcome</dt><dd>{{ liveness.outcome or 'Not produced' }}</dd></div>
+        <div><dt>Model confidence</dt><dd>{{ ('%.1f%%'|format(liveness.confidence * 100)) if liveness.confidence is not none else 'Not produced' }}</dd></div>
+      </dl>
+    </section>
+  </div>
+
+  {% if not face_verification.available or not liveness.available %}
+    <div class="notice notice--warning mt-4" role="status"><strong>Inference unavailable.</strong> No identity match, liveness classification, confidence, or risk clearance is inferred from the current service state.</div>
+  {% endif %}
+
+  <section class="data-panel" aria-labelledby="identity-history-title">
+    <div class="panel-header"><div><p class="eyebrow">Persisted evidence</p><h2 id="identity-history-title">Identity-related detections</h2></div><span>{{ detection_page.total }} record{{ '' if detection_page.total == 1 else 's' }}</span></div>
+    {{ detection_table(detection_rows, 'Detections containing face verification or liveness analyses') }}
+    {{ pagination(detection_page, 'Identity-related detection pages') }}
+    <p class="evidence-note">Identification support: {{ 'available' if identification_supported else 'not supported' }}. Confidence, when present, describes a model output and is not identity certainty.</p>
+  </section>
+</section>
+{% endblock %}

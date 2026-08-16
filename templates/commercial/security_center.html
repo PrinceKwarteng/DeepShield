@@ -1,15 +1,31 @@
 {% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Security Center | DeepShield{% endblock %}
 {% block content %}
-<section class="hero compact-hero">
-  <p class="eyebrow">DeepShield Cloud Foundation</p>
-  <h1>DeepShield Security Center</h1>
-  <p>Multimodal fraud intelligence with explicit model availability.</p>
+<section class="security-center-entry" aria-labelledby="security-center-title">
+  <div class="security-center-entry__copy">
+    <p class="eyebrow">Protected operations workspace</p>
+    <h1 id="security-center-title">DeepShield Security Center</h1>
+    <p>Multimodal fraud intelligence for detection review, platform operations, model governance, and audit visibility.</p>
+    <div class="action-row">
+      <a class="btn btn-primary" href="{{ url_for('commercial.login') }}">{{ icon('lock', 'button-icon') }} Security Center sign in</a>
+      <a class="btn btn-secondary" href="{{ url_for('admin.login') }}">Platform administrator</a>
+      <a class="btn btn-secondary" href="{{ url_for('detection.upload_form') }}">Open audio analysis</a>
+    </div>
+    <p class="assurance-note">{{ icon('lock') }} Detection records and organization data require an authorized workspace account. Platform administration uses a separate sign-in boundary.</p>
+  </div>
+  <aside class="entry-status" aria-labelledby="capability-status-title">
+    <div class="panel-header"><div><p class="eyebrow">Deployment boundary</p><h2 id="capability-status-title">Current module state</h2></div></div>
+    <ul class="service-list service-list-detailed">
+      <li><div><strong>Audio Security</strong><span>WAV intake and analysis workflow; loadability is checked during inference</span></div><span class="status-badge {{ 'status-badge--info' if audio_model_available else 'status-badge--warning' }}">{{ 'ARTIFACT PRESENT' if audio_model_available else 'MODEL NOT AVAILABLE' }}</span></li>
+      <li><div><strong>Video Security</strong><span>Validated service contract; no production inference</span></div><span class="status-badge status-badge--warning">MODEL NOT AVAILABLE</span></li>
+      <li><div><strong>Identity Security</strong><span>1:1 verification and liveness foundations</span></div><span class="status-badge status-badge--warning">MODEL NOT AVAILABLE</span></li>
+      <li><div><strong>Risk Intelligence</strong><span>No score is created from unavailable evidence</span></div><span class="status-badge status-badge--info">{{ risk_strategy_version }}</span></li>
+    </ul>
+  </aside>
 </section>
-<section class="feature-grid" aria-label="Security modules">
-  <article class="feature-card"><h2>Audio Security</h2><p>Existing WAV and microphone detection workflow preserved.</p><a class="button" href="{{ url_for('detection.upload_form') }}">Audio Scan</a></article>
-  <article class="feature-card"><h2>Video Security</h2><p>API and validation foundation ready. Model not yet available.</p><span class="status">MODEL NOT AVAILABLE</span></article>
-  <article class="feature-card"><h2>Face Verification</h2><p>Authorized 1:1 verification architecture only.</p><span class="status">MODEL NOT AVAILABLE</span></article>
-  <article class="feature-card"><h2>Liveness Check</h2><p>Presentation-attack detection architecture only.</p><span class="status">MODEL NOT AVAILABLE</span></article>
-  <article class="feature-card"><h2>Multimodal Assessment</h2><p>Versioned rule-strategy interface; no production weights assigned.</p><span class="status">NO DATA AVAILABLE</span></article>
+<section class="access-boundary" aria-labelledby="access-boundary-title">
+  <div><p class="eyebrow">Access boundary</p><h2 id="access-boundary-title">Operational data stays behind authenticated access.</h2></div>
+  <p>The public entry point does not expose detections, organizations, credentials, audit events, or model artifacts. Authorized organization users can sign in to their tenant workspace; platform administrators use the separate administration entry point.</p>
 </section>
 {% endblock %}

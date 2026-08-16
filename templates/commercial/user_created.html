@@ -1,0 +1,48 @@
+{% extends "commercial/base_commercial.html" %}
+
+{% block title %}User created | DeepShield{% endblock %}
+{% block breadcrumb_label %}User created{% endblock %}
+
+{% block workspace_content %}
+<section class="workspace-view secret-result" aria-labelledby="user-created-title" data-replace-history-url="{{ url_for('commercial.users') }}">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">One-time account setup</p>
+      <h1 id="user-created-title">User account created</h1>
+      <p>The membership is persisted for {{ organization.name }}. Transfer the temporary password through an approved secure channel.</p>
+    </div>
+    <span class="status-badge status-badge--success">Created</span>
+  </header>
+
+  <div class="notice notice--warning" role="alert">
+    <strong>This temporary password is shown once.</strong> Copy it now. Leaving or refreshing this response will discard the value, and the user must replace it at first sign-in. Do not resubmit the creation request.
+  </div>
+
+  <div class="split-layout detail-layout">
+    <section class="data-panel" aria-labelledby="created-user-heading">
+      <div class="panel-header"><div><p class="eyebrow">Persisted membership</p><h2 id="created-user-heading">User details</h2></div></div>
+      <dl class="detail-list">
+        <div><dt>Name</dt><dd>{{ created_user.full_name }}</dd></div>
+        <div><dt>Email</dt><dd>{{ created_user.email }}</dd></div>
+        <div><dt>Organization</dt><dd>{{ organization.name }}</dd></div>
+        <div><dt>Role</dt><dd>{{ created_user.role|replace('_', ' ')|title }}</dd></div>
+        <div><dt>Setup state</dt><dd>{{ (created_user.setup_status or 'setup_required')|replace('_', ' ')|title }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="data-panel secret-panel" aria-labelledby="temporary-password-heading">
+      <div class="panel-header"><div><p class="eyebrow">Sensitive one-time value</p><h2 id="temporary-password-heading">Temporary password</h2></div></div>
+      <div class="secret-value" role="group" aria-label="Temporary password and copy action">
+        <code data-one-time-secret>{{ temporary_password }}</code>
+        <button class="btn btn-secondary" type="button" data-copy-value="{{ temporary_password }}" aria-live="polite">Copy password</button>
+      </div>
+      <p class="evidence-note">Do not email, log, or store this password in an unapproved system.</p>
+    </section>
+  </div>
+
+  <div class="action-row">
+    <a class="btn btn-primary" href="{{ url_for('commercial.users') }}">Return to users</a>
+    {% if can('audit.view') %}<a class="btn btn-secondary" href="{{ url_for('commercial.audit_logs') }}">Review audit log</a>{% endif %}
+  </div>
+</section>
+{% endblock %}

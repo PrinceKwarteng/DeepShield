@@ -1,4 +1,23 @@
-{% extends "base.html" %}{% block title %}Security Support | DeepShield{% endblock %}{% block content %}
-<header class="page-heading"><p class="eyebrow">Security support</p><h1>Get in touch with the DeepShield team.</h1><p>For project inquiries or support, use the contact details below.</p></header>
-<section class="row g-4"><div class="col-lg-7"><article class="glass-card"><p class="eyebrow">Contact details</p><h2>DeepShield security support</h2><div class="contact-cards"><a href="tel:+233249399493"><span aria-hidden="true">◌</span><div><small>Phone</small><strong>+233 249 399 493</strong></div></a><a href="mailto:kwartengprince656@gmail.com"><span aria-hidden="true">✉</span><div><small>Email</small><strong>kwartengprince656@gmail.com</strong></div></a></div></article></div><div class="col-lg-5"><aside class="guidance-card h-100"><p class="eyebrow">Contact form</p><h2>Direct contact is available above.</h2><p>This demonstration interface does not currently send form messages. Please use the phone number or email address to contact the team.</p></aside></div></section>
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Security Support | DeepShield{% endblock %}
+{% block content %}
+<header class="public-page-header">
+  <p class="eyebrow">Security support</p>
+  <h1>Contact the DeepShield team.</h1>
+  <p>Use the listed contact channels below for project inquiries, access questions, or responsible security reporting.</p>
+</header>
+<section class="support-layout">
+  <div class="support-directory">
+    <h2>Direct channels</h2>
+    <a href="mailto:kwartengprince656@gmail.com">{{ icon('audit') }}<span><small>Email</small><strong>kwartengprince656@gmail.com</strong></span></a>
+    <a href="tel:+233249399493">{{ icon('audio') }}<span><small>Phone</small><strong>+233 249 399 493</strong></span></a>
+  </div>
+  <aside class="support-note">
+    <p class="eyebrow">Current service boundary</p>
+    <h2>No web contact form is configured.</h2>
+    <p>DeepShield does not collect support messages through this interface. Contact the team directly using one of the listed channels.</p>
+    <p>Do not send credentials, API keys, customer media, or other sensitive information by email.</p>
+  </aside>
+</section>
 {% endblock %}

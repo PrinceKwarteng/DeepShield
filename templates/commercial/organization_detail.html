@@ -1,0 +1,97 @@
+{% extends "commercial/base_commercial.html" %}
+{% from "commercial/partials/workspace_components.html" import status_badge, detection_table %}
+{% block title %}{{ organization.name }} | DeepShield{% endblock %}
+{% block breadcrumb_label %}Organization Detail{% endblock %}
+{% block workspace_content %}
+<article class="workspace-view" aria-labelledby="organization-detail-title">
+  <header class="page-header">
+    <div><p class="eyebrow">Tenant operations record</p><h1 id="organization-detail-title">{{ organization.name }}</h1><p>Persisted organization membership, masked API access summaries, and detection activity.</p></div>
+    <div class="header-actions">
+      {{ status_badge('ACTIVE' if organization.is_active else 'INACTIVE') }}
+      {% if current_principal and current_principal.is_platform_admin %}
+        {% if current_principal.selected_organization_id == organization.id %}
+          <span class="status-badge status-badge--info">Selected tenant context</span>
+        {% elif organization.is_active %}
+          <form method="post" action="{{ url_for('commercial.select_platform_organization', organization_id=organization.id) }}" data-loading-form>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ url_for('commercial.organization_detail', organization_id=organization.id) }}">
+            <button class="btn btn-primary" type="submit">Select tenant context</button>
+          </form>
+        {% endif %}
+      {% endif %}
+    </div>
+  </header>
+
+  {% if current_principal and current_principal.is_platform_admin %}
+    {% if current_principal.selected_organization_id == organization.id %}
+      <div class="notice" role="note"><strong>Active tenant context.</strong> Authorized user and API credential changes now apply to {{ organization.name }} and are audited.</div>
+    {% else %}
+      <div class="notice notice--warning" role="status"><strong>Platform record view.</strong> Select this organization as the active tenant context before performing tenant mutations.</div>
+    {% endif %}
+  {% endif %}
+
+  <div class="metric-grid" aria-label="Organization summary">
+    <div class="metric"><span>Detections</span><strong>{{ detection_summary.total }}</strong><small>Persisted tenant records</small></div>
+    <div class="metric"><span>Users</span><strong>{{ user_count }}</strong><small>Organization memberships</small></div>
+    <div class="metric"><span>Credentials</span><strong>{{ credential_count }}</strong><small>All credential records</small></div>
+    <div class="metric"><span>Latest activity</span><strong>{% if detection_summary.latest_activity %}{{ detection_summary.latest_activity.strftime('%Y-%m-%d') }}{% else %}None{% endif %}</strong><small>Latest persisted detection</small></div>
+  </div>
+
+  <div class="split-layout detail-layout">
+    <section class="data-panel" aria-labelledby="organization-record-heading">
+      <div class="panel-header"><div><p class="eyebrow">Tenant identity</p><h2 id="organization-record-heading">Organization record</h2></div></div>
+      <dl class="detail-list">
+        <div><dt>Name</dt><dd>{{ organization.name }}</dd></div>
+        <div><dt>Slug</dt><dd>{{ organization.slug }}</dd></div>
+        <div><dt>Status</dt><dd>{{ status_badge('ACTIVE' if organization.is_active else 'INACTIVE') }}</dd></div>
+        <div><dt>Created</dt><dd><time datetime="{{ organization.created_at.isoformat() }}">{{ organization.created_at.strftime('%Y-%m-%d %H:%M') }}</time></dd></div>
+        <div><dt>Latest detection activity</dt><dd>{% if detection_summary.latest_activity %}<time datetime="{{ detection_summary.latest_activity.isoformat() }}">{{ detection_summary.latest_activity.strftime('%Y-%m-%d %H:%M') }}</time>{% else %}No detection activity{% endif %}</dd></div>
+      </dl>
+    </section>
+
+    <section class="data-panel" aria-labelledby="organization-distribution-heading">
+      <div class="panel-header"><div><p class="eyebrow">Persisted activity</p><h2 id="organization-distribution-heading">Detection distributions</h2></div></div>
+      <dl class="detail-list">
+        <div><dt>By media type</dt><dd>{% if detection_summary.by_media_type %}{% for label, count in detection_summary.by_media_type.items() %}{{ label|upper }} {{ count }}{% if not loop.last %}; {% endif %}{% endfor %}{% else %}No records{% endif %}</dd></div>
+        <div><dt>By workflow status</dt><dd>{% if detection_summary.by_status %}{% for label, count in detection_summary.by_status.items() %}{{ label|replace('_', ' ')|title }} {{ count }}{% if not loop.last %}; {% endif %}{% endfor %}{% else %}No records{% endif %}</dd></div>
+        <div><dt>By risk decision</dt><dd>{% if detection_summary.by_risk %}{% for label, count in detection_summary.by_risk.items() %}{{ label|replace('_', ' ')|title }} {{ count }}{% if not loop.last %}; {% endif %}{% endfor %}{% else %}No assessments{% endif %}</dd></div>
+      </dl>
+      <p class="panel-note">Risk distribution reports rule-engine decisions and is distinct from model classifications and confidence.</p>
+    </section>
+  </div>
+
+  <div class="split-layout mt-4">
+    <section class="data-panel" aria-labelledby="organization-users-heading">
+      <div class="panel-header"><div><p class="eyebrow">Membership directory</p><h2 id="organization-users-heading">Organization users</h2></div><span>{{ user_count }} record{{ '' if user_count == 1 else 's' }}</span></div>
+      {% if organization_users %}
+        <div class="table-scroll"><table class="ds-table"><caption class="visually-hidden">Persisted users for this organization</caption><thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Account status</th><th scope="col">Setup status</th><th scope="col">Last sign-in</th></tr></thead><tbody>{% for user in organization_users %}<tr><td><strong>{{ user.full_name or user.email }}</strong>{% if user.full_name %}<small class="table-secondary">{{ user.email }}</small>{% endif %}</td><td>{{ user.role|replace('_', ' ')|title }}</td><td>{{ status_badge('ACTIVE' if user.is_active else 'INACTIVE') }}</td><td>{{ status_badge(user.setup_status or 'NOT RECORDED') }}</td><td>{% if user.last_login_at %}<time datetime="{{ user.last_login_at.isoformat() }}">{{ user.last_login_at.strftime('%Y-%m-%d %H:%M') }}</time>{% else %}Never{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+      {% else %}
+        <div class="empty-state empty-state-compact"><p class="eyebrow">No memberships</p><h3>No organization users recorded</h3><p>No role or access state is inferred.</p></div>
+      {% endif %}
+    </section>
+
+    <section class="data-panel" aria-labelledby="organization-credentials-heading">
+      <div class="panel-header"><div><p class="eyebrow">Access summaries</p><h2 id="organization-credentials-heading">API credentials</h2></div><span>{{ credential_count }} record{{ '' if credential_count == 1 else 's' }}</span></div>
+      {% if credential_summaries %}
+        <div class="table-scroll"><table class="ds-table"><caption class="visually-hidden">Masked API credential summaries for this organization</caption><thead><tr><th scope="col">Name</th><th scope="col">Masked key</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Last used</th></tr></thead><tbody>{% for credential in credential_summaries %}<tr><td>{{ credential.name }}</td><td><code>{{ credential.masked_key }}</code></td><td>{{ status_badge('ACTIVE' if credential.is_active else 'INACTIVE') }}</td><td><time datetime="{{ credential.created_at.isoformat() }}">{{ credential.created_at.strftime('%Y-%m-%d') }}</time></td><td>{% if credential.last_used_at %}<time datetime="{{ credential.last_used_at.isoformat() }}">{{ credential.last_used_at.strftime('%Y-%m-%d %H:%M') }}</time>{% else %}Never recorded{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+      {% else %}
+        <div class="empty-state empty-state-compact"><p class="eyebrow">No credential records</p><h3>No API credentials recorded</h3><p>No credential or placeholder secret is generated.</p></div>
+      {% endif %}
+      <p class="evidence-note">Only masked key prefixes are displayed. Credential hashes and raw keys are not present in this view.</p>
+    </section>
+  </div>
+
+  <section class="data-panel mt-4" aria-labelledby="organization-detections-heading">
+    <div class="panel-header"><div><p class="eyebrow">Recent evidence</p><h2 id="organization-detections-heading">Recent detections</h2></div><a href="{{ url_for('commercial.detections', q=organization.name) }}">Search history</a></div>
+    {{ detection_table(recent_detections, 'Ten most recent detections for this organization') }}
+  </section>
+
+  <div class="action-row">
+    <a class="btn btn-secondary" href="{{ url_for('commercial.organizations') }}">Back to organizations</a>
+    {% if current_principal and current_principal.selected_organization_id == organization.id %}
+      {% if can('users.view') %}<a class="btn btn-secondary" href="{{ url_for('commercial.users') }}">Manage tenant users</a>{% endif %}
+      {% if can('api_credentials.view') %}<a class="btn btn-secondary" href="{{ url_for('commercial.api_management') }}">Manage tenant API</a>{% endif %}
+    {% endif %}
+  </div>
+</article>
+{% endblock %}

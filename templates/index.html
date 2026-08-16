@@ -1,8 +1,62 @@
-{% extends "base.html" %}{% block title %}DeepShield | Audio Threat Intelligence{% endblock %}{% block content %}
-<section class="hero-panel"><div class="hero-copy"><p class="eyebrow">Voice security for mobile banking</p><h1>DEEP<span>SHIELD</span></h1><h2>AI-POWERED AUDIO THREAT INTELLIGENCE</h2><p>Analyze voice audio for potential synthetic and deepfake threats before it is relied on in high-risk mobile-banking authentication workflows.</p><div class="d-flex flex-wrap gap-3"><a class="btn btn-primary btn-lg" href="{{ url_for('detection.upload_form') }}">Start audio scan <span aria-hidden="true">→</span></a><a class="btn btn-outline-light btn-lg" href="{{ url_for('main.about') }}">Explore security</a></div></div><div class="hero-visual" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="shield-core"><span>◆</span><small>VOICE<br>DEFENSE</small></div><div class="audio-bars">{% for i in range(18) %}<i></i>{% endfor %}</div></div></section>
-<section class="status-strip" aria-label="System capabilities"><div><span class="status-dot"></span><strong>System operational</strong><small>Service health available</small></div><div><span class="cap-icon">AI</span><strong>AI model ready</strong><small>Model status checked per scan</small></div><div><span class="cap-icon">WAV</span><strong>WAV intake enabled</strong><small>Validated upload workflow</small></div><div><span class="cap-icon">✓</span><strong>Audit logging active</strong><small>Results are recorded</small></div></section>
-<section class="experiment-status" aria-labelledby="experiment-status-title" data-status-url="{{ url_for('main.ml_experiment_status') }}"><div><p class="eyebrow">Actively working</p><h2 id="experiment-status-title">ML feature extraction</h2><p id="experiment-task" aria-live="polite">Reading experiment progress…</p></div><div><div class="experiment-progress-header"><strong id="experiment-count">— / 50,224</strong><span id="experiment-percent">—%</span></div><div class="progress" role="progressbar" aria-label="ML feature extraction progress" aria-valuemin="0" aria-valuemax="50224" aria-valuenow="0"><div id="experiment-bar" class="progress-bar"></div></div><small id="experiment-details">Checking 424-feature vectors.</small></div><div class="experiment-splits"><span>TRAIN <b id="train-count">—</b> / 25,380</span><span>VALIDATION <b id="validation-count">—</b> / 24,844</span><span>FAILURES <b id="failure-count">—</b></span></div></section>
-<section class="section-block"><div class="section-heading"><p class="eyebrow">Detection workflow</p><h2>From audio submission to threat assessment.</h2></div><div class="workflow-grid">{% for number, title, text in [('01','Upload','Submit a supported WAV sample through the secure intake.'),('02','Audio analysis','Prepare the recording for structured analysis.'),('03','Feature extraction','Derive audio features for the detection service.'),('04','AI inference','Run the configured machine-learning model.'),('05','Threat assessment','Review the prediction and confidence score.')] %}<article class="workflow-step"><span>{{ number }}</span><h3>{{ title }}</h3><p>{{ text }}</p></article>{% endfor %}</div></section>
-<section class="row g-4 section-block"><div class="col-lg-7"><div class="glass-card h-100"><p class="eyebrow">Security capabilities</p><h2>Designed for responsible voice-risk review.</h2><div class="capability-list"><div><span>◈</span><p><strong>Deepfake audio screening</strong>Classify submitted recordings using the configured detection model.</p></div><div><span>⌁</span><p><strong>Traceable scan outcomes</strong>Review filenames, confidence scores, predictions, and timestamps.</p></div><div><span>◇</span><p><strong>Secure workflow focus</strong>Support informed human verification, not automatic trust decisions.</p></div></div></div></div><div class="col-lg-5"><div class="glass-card h-100"><p class="eyebrow">Mobile banking protection</p><h2>Voice is a security signal—not proof alone.</h2><p>DeepShield helps demonstrate how synthetic voice can affect authentication, fraud review, and social-engineering risk in banking channels.</p><a class="text-link" href="{{ url_for('main.about') }}">Learn about the threat model →</a></div></div></section>
-<section class="supported-audio"><div><p class="eyebrow">Supported audio</p><h2>Built for focused, controlled analysis.</h2></div><div class="format-badge"><strong>WAV</strong><span>Current supported upload format</span></div></section>
-{% endblock %}{% block scripts %}<script>(()=>{const p=document.querySelector('.experiment-status');if(!p)return;const set=(id,v)=>document.getElementById(id).textContent=v;async function refresh(){try{const d=await fetch(p.dataset.statusUrl,{cache:'no-store'}).then(r=>r.json()),pct=(d.completed/d.total*100).toFixed(1);set('experiment-task',d.active_task);set('experiment-count',`${d.completed.toLocaleString()} / ${d.total.toLocaleString()}`);set('experiment-percent',`${pct}%`);document.getElementById('experiment-bar').style.width=`${pct}%`;document.querySelector('[role=progressbar]').setAttribute('aria-valuenow',d.completed);set('train-count',(d.splits.train_real+d.splits.train_fake).toLocaleString());set('validation-count',(d.splits.validation_real+d.splits.validation_fake).toLocaleString());set('failure-count',d.failures);set('experiment-details',`${d.remaining.toLocaleString()} vectors remaining · refreshes every 10 seconds`)}catch{set('experiment-task','Status temporarily unavailable.')}}refresh();setInterval(refresh,10000)})();</script>{% endblock %}
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}DeepShield | Multimodal Fraud Intelligence{% endblock %}
+{% block content %}
+<section class="public-hero" aria-labelledby="home-title">
+  <div class="public-hero__copy">
+    <p class="eyebrow">Financial security infrastructure</p>
+    <h1 id="home-title">Evidence-led intelligence for high-trust digital interactions.</h1>
+    <p class="public-hero__lead">DeepShield analyzes voice recordings for signals of synthetic or manipulated speech, giving security teams structured evidence for human review.</p>
+    <div class="action-row">
+      <a class="btn btn-primary" href="{{ url_for('detection.upload_form') }}">Analyze audio {{ icon('arrow', 'button-icon') }}</a>
+      <a class="btn btn-secondary" href="{{ url_for('commercial.security_center') }}">Open Security Center</a>
+    </div>
+    <p class="assurance-note">{{ icon('lock') }} Submitted audio is handled by the existing controlled Flask analysis workflow.</p>
+  </div>
+  <aside class="capability-register" aria-label="Current platform capability">
+    <div class="capability-register__header"><span>Current capability</span><strong>Deployment-aware</strong></div>
+    <dl>
+      <div><dt>Audio analysis</dt><dd><span class="status-indicator {{ 'status-indicator--info' if model_available else 'status-indicator--warning' }}"></span>{{ 'Artifact present' if model_available else 'Model required' }}</dd></div>
+      <div><dt>Video analysis</dt><dd><span class="status-indicator status-indicator--neutral"></span>Model required</dd></div>
+      <div><dt>Face verification</dt><dd><span class="status-indicator status-indicator--neutral"></span>Model required</dd></div>
+      <div><dt>Liveness</dt><dd><span class="status-indicator status-indicator--neutral"></span>Model required</dd></div>
+      <div><dt>Risk strategy</dt><dd><span class="status-indicator status-indicator--info"></span>rules-v1 configured</dd></div>
+    </dl>
+    <p>No unavailable module is presented as having completed an analysis.</p>
+  </aside>
+</section>
+
+<section class="trust-strip" aria-label="Operating principles">
+  <div><strong>Detection, not a final decision</strong><span>Model output is one source of evidence.</span></div>
+  <div><strong>Confidence, not certainty</strong><span>Scores remain visible in their proper context.</span></div>
+  <div><strong>Traceable outcomes</strong><span>Scans and security events are recorded.</span></div>
+</section>
+
+<section class="public-section" aria-labelledby="workflow-title">
+  <header class="section-intro">
+    <p class="eyebrow">Controlled analysis</p>
+    <h2 id="workflow-title">A clear path from intake to review.</h2>
+    <p>Each stage has an operational purpose. DeepShield reports an unavailable model as unavailable rather than converting missing evidence into a safe result.</p>
+  </header>
+  <ol class="process-list">
+    <li><span>01</span><div><h3>Secure intake</h3><p>Accept a supported WAV file or a browser recording with server-side validation.</p></div></li>
+    <li><span>02</span><div><h3>Signal preparation</h3><p>Normalize the recording and derive the configured feature schema.</p></div></li>
+    <li><span>03</span><div><h3>Model inference</h3><p>Use the deployed artifact when one is present and report its version.</p></div></li>
+    <li><span>04</span><div><h3>Evidence review</h3><p>Present classification, confidence, provenance, and limitations for human assessment.</p></div></li>
+  </ol>
+</section>
+
+<section class="public-section public-section--split" aria-labelledby="coverage-title">
+  <div class="section-intro">
+    <p class="eyebrow">Platform scope</p>
+    <h2 id="coverage-title">Built around explicit evidence states.</h2>
+    <p>The commercial foundation separates audio, video, face verification, liveness, and risk assessment so teams can see exactly which module contributed evidence.</p>
+    <a class="text-link" href="{{ url_for('main.about') }}">Review the operating model {{ icon('arrow', 'button-icon') }}</a>
+  </div>
+  <div class="principle-list">
+    <article><h3>Voice security</h3><p>Screen authorized recordings for synthetic-audio indicators using the configured model.</p></article>
+    <article><h3>Identity boundaries</h3><p>Keep 1:1 face verification distinct from identification or broad facial search.</p></article>
+    <article><h3>Conservative risk logic</h3><p>Return insufficient evidence when no available module can support an assessment.</p></article>
+  </div>
+</section>
+{% endblock %}

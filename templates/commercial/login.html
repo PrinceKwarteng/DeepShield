@@ -1,0 +1,46 @@
+{% extends "commercial/base_commercial.html" %}
+
+{% block title %}Security Center sign in | DeepShield{% endblock %}
+{% block breadcrumb_label %}Security Center sign in{% endblock %}
+
+{% block workspace_content %}
+<section class="auth-shell" aria-labelledby="commercial-login-title">
+  <div class="data-panel auth-panel">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">Organization workspace</p>
+        <h1 id="commercial-login-title">Sign in to Security Center</h1>
+        <p>Use the organization identifier and account issued by your DeepShield administrator.</p>
+      </div>
+      <span class="status-badge status-badge--neutral">Authorized access only</span>
+    </header>
+
+    {% if error %}<div class="notice notice--danger" role="alert">{{ error }}</div>{% endif %}
+
+    <form method="post" action="{{ url_for('commercial.login') }}" class="auth-form">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ next_url or '' }}">
+      <div class="form-field">
+        <label for="organization-slug">Organization identifier</label>
+        <input class="form-control" id="organization-slug" name="organization_slug" value="{{ organization_slug or '' }}" required autocomplete="organization" autocapitalize="none" spellcheck="false" autofocus>
+        <p class="field-help">Enter the slug supplied by your organization administrator.</p>
+      </div>
+      <div class="form-field">
+        <label for="commercial-email">Email address</label>
+        <input class="form-control" id="commercial-email" name="email" type="email" value="{{ email or '' }}" required autocomplete="username" autocapitalize="none" spellcheck="false">
+      </div>
+      <div class="form-field">
+        <label for="commercial-password">Password</label>
+        <input class="form-control" id="commercial-password" name="password" type="password" required autocomplete="current-password">
+      </div>
+      <button class="btn btn-primary" type="submit">Secure sign in</button>
+    </form>
+
+    <p class="panel-note">Authentication events are recorded. Account creation and password recovery are managed by an authorized administrator.</p>
+    <div class="auth-boundary">
+      <span>Platform administration</span>
+      <a href="{{ url_for('admin.login') }}">Use the separate administrator sign-in</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

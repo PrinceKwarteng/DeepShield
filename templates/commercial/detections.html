@@ -1,0 +1,28 @@
+{% extends "commercial/base_commercial.html" %}
+{% from "commercial/partials/workspace_components.html" import detection_table, pagination %}
+{% block title %}Detection History | DeepShield{% endblock %}
+{% block breadcrumb_label %}Detection History{% endblock %}
+{% block workspace_content %}
+<section class="workspace-view" aria-labelledby="detections-title">
+  <header class="page-header"><div><p class="eyebrow">Evidence ledger</p><h1 id="detections-title">Detection History</h1><p>Search persisted detection records across organizations and media types. Model classifications, model confidence, workflow status, and risk decisions remain separate fields.</p></div></header>
+
+  <form class="filters" method="get" aria-label="Detection filters">
+    <div class="filter-field filter-field-grow"><label for="detection-q">Search</label><input class="form-control" id="detection-q" name="q" value="{{ detection_filters.q }}" placeholder="Scan ID, organization, output, or model version"></div>
+    <div class="filter-field"><label for="detection-media">Media</label><select class="form-select" id="detection-media" name="media"><option value="">All media</option>{% for option in ['audio', 'video'] %}<option value="{{ option }}" {% if detection_filters.media|lower == option %}selected{% endif %}>{{ option|title }}</option>{% endfor %}</select></div>
+    <div class="filter-field"><label for="detection-status">Detection status</label><input class="form-control" id="detection-status" name="status" value="{{ detection_filters.status }}" placeholder="e.g. completed"></div>
+    <div class="filter-field"><label for="detection-classification">Model classification</label><input class="form-control" id="detection-classification" name="classification" value="{{ detection_filters.classification }}" placeholder="e.g. deepfake"></div>
+    <div class="filter-field"><label for="detection-risk">Risk decision</label><input class="form-control" id="detection-risk" name="risk" value="{{ detection_filters.risk }}" placeholder="e.g. high"></div>
+    <div class="filter-field"><label for="detection-from">From</label><input class="form-control" id="detection-from" name="date_from" type="date" value="{{ detection_filters.date_from }}"></div>
+    <div class="filter-field"><label for="detection-to">To</label><input class="form-control" id="detection-to" name="date_to" type="date" value="{{ detection_filters.date_to }}"></div>
+    <button class="btn btn-primary" type="submit">Apply filters</button>
+    <a class="btn btn-secondary" href="{{ url_for('commercial.detections') }}">Clear</a>
+  </form>
+
+  <section class="data-panel" aria-labelledby="detection-ledger-title">
+    <div class="panel-header"><div><p class="eyebrow">Persisted records</p><h2 id="detection-ledger-title">Detection ledger</h2></div><span>{{ detection_page.total }} result{{ '' if detection_page.total == 1 else 's' }}</span></div>
+    {{ detection_table(detection_rows, 'Detection history matching the selected filters') }}
+    {{ pagination(detection_page, 'Detection history pages') }}
+    <p class="evidence-note">Model confidence describes the recorded model output; it does not express factual certainty. Risk decisions are generated separately by the configured strategy.</p>
+  </section>
+</section>
+{% endblock %}

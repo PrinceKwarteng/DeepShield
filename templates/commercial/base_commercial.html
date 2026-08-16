@@ -1,0 +1,72 @@
+{% from "partials/icons.html" import icon %}
+{% set auth_endpoints = ['admin.login', 'commercial.login', 'commercial.change_password'] %}
+{% set is_auth_view = request.endpoint in auth_endpoints %}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#07111f">
+    <title>{% block title %}Security Center | DeepShield{% endblock %}</title>
+    <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    {% block head_extra %}{% endblock %}
+  </head>
+  <body class="workspace-shell {{ 'workspace-auth' if is_auth_view }}">
+    <a class="skip-link" href="#workspace-main">Skip to main content</a>
+    <div class="workspace-layout">
+      {% if not is_auth_view %}
+        <aside class="workspace-sidebar" id="workspace-sidebar" aria-label="DeepShield workspace navigation">
+          <div class="workspace-sidebar__header">
+            <a class="brand" href="{{ url_for('commercial.overview') }}" aria-label="DeepShield Security Center">
+              <svg class="brand__mark" viewBox="0 0 32 36" aria-hidden="true"><path d="M16 2 29 7v9c0 8.2-5.1 14.8-13 18C8.1 30.8 3 24.2 3 16V7l13-5Z"/><path d="m10 17 4 4 8-9"/></svg>
+              <span class="brand__text">DeepShield<small>Multimodal Fraud Intelligence</small></span>
+            </a>
+            <button class="sidebar-close" type="button" data-sidebar-close aria-label="Close navigation">&times;</button>
+          </div>
+          {% include "commercial/partials/sidebar.html" %}
+        </aside>
+        <div class="workspace-overlay" data-sidebar-close aria-hidden="true"></div>
+      {% endif %}
+      <div class="workspace-frame">
+        <header class="workspace-topbar">
+          {% if not is_auth_view %}
+            <button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-controls="workspace-sidebar">
+              <span class="visually-hidden">Open navigation</span><span></span><span></span><span></span>
+            </button>
+          {% endif %}
+          <nav class="breadcrumb" aria-label="Breadcrumb">
+            <a href="{{ url_for('commercial.overview') }}">DeepShield</a><span aria-hidden="true">/</span><span aria-current="page">{% block breadcrumb_label %}Overview{% endblock %}</span>
+          </nav>
+          <div class="topbar-context">
+            {% set env_name = environment_label|default('Testing' if config.get('TESTING') else 'Development' if config.get('DEBUG') else 'Production') %}
+            <span class="environment-label">{{ env_name }}</span>
+            {% if current_principal %}
+              <span class="scope-label">
+                {% if current_principal.is_platform_admin and current_principal.selected_organization_name %}
+                  Tenant: {{ current_principal.selected_organization_name }}
+                {% elif current_principal.is_platform_admin %}
+                  Platform: all organizations
+                {% else %}
+                  Tenant: {{ current_principal.organization_name }}
+                {% endif %}
+              </span>
+              {% if can('system_health.view') %}<a class="health-link" href="{{ url_for('commercial.system_health') }}"><span class="status-indicator status-indicator--neutral" aria-hidden="true"></span>System status</a>{% endif %}
+              <span class="user-avatar" aria-label="Signed in as {{ current_principal.display_name }}">{{ current_principal.display_name[:2]|upper }}</span>
+            {% endif %}
+          </div>
+        </header>
+        <main class="workspace-main" id="workspace-main" tabindex="-1">
+          {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}<div class="flash-stack" aria-live="polite">{% for category, message in messages %}<div class="notice notice--{{ 'danger' if category == 'error' else category }}" role="alert">{{ message }}</div>{% endfor %}</div>{% endif %}
+          {% endwith %}
+          {% block workspace_content %}{% endblock %}
+        </main>
+      </div>
+    </div>
+    <script src="{{ url_for('static', filename='js/commercial-ui.js') }}"></script>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>

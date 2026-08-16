@@ -1,0 +1,93 @@
+{% extends "commercial/base_commercial.html" %}
+{% from "commercial/partials/workspace_components.html" import status_badge, detection_table %}
+{% block title %}Security Overview | DeepShield{% endblock %}
+{% block breadcrumb_label %}Overview{% endblock %}
+{% block workspace_content %}
+<section class="workspace-view" aria-labelledby="overview-title">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">Operational intelligence</p>
+      <h1 id="overview-title">Security Overview</h1>
+      <p>{% if organization_scope %}Organization scope: {{ organization_scope.name }}.{% else %}Cross-organization view covering {{ organizations|length }} persisted organization{{ '' if organizations|length == 1 else 's' }}.{% endif %} Model evidence and rule-based decisions are reported separately.</p>
+    </div>
+    <span class="status-badge status-badge--neutral">Updated <time datetime="{{ last_updated.isoformat() }}">{{ last_updated.strftime('%Y-%m-%d %H:%M') }}</time></span>
+  </header>
+
+  <div class="metric-grid" aria-label="Security metrics">
+    <div class="metric metric-alert"><span>Critical decisions</span><strong>{{ overview_metrics.critical_events }}</strong><small>Persisted risk assessments</small></div>
+    <div class="metric"><span>Review required</span><strong>{{ overview_metrics.review_required }}</strong><small>Decisions needing evidence review</small></div>
+    <div class="metric"><span>Completed scans</span><strong>{{ overview_metrics.completed_scans }}</strong><small>Detection workflow status</small></div>
+    <div class="metric"><span>Total detections</span><strong>{{ overview_metrics.detection_volume }}</strong><small>All persisted media records</small></div>
+  </div>
+
+  <div class="analytics-grid">
+    <section class="data-panel" aria-labelledby="activity-heading">
+      <div class="panel-header"><div><p class="eyebrow">Fourteen-day record</p><h2 id="activity-heading">Detection activity</h2></div></div>
+      {% set activity_total = threat_activity|sum(attribute='count') %}
+      {% if activity_total %}
+        {% set activity_peak = (threat_activity|max(attribute='count'))['count'] %}
+        <ul class="bar-chart" aria-label="Detection counts by date">
+          {% for item in threat_activity %}
+            <li>
+              <span class="bar-chart__label">{{ item.date[5:] }}</span>
+              <span class="bar-chart__track" aria-hidden="true"><span style="width: {{ (item.count / activity_peak * 100)|round(1) }}%;{% if item.count == 0 %} display: none;{% endif %}"></span></span>
+              <span class="bar-chart__value">{{ item.count }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="empty-state empty-state-compact"><p class="eyebrow">No detection activity</p><h3>No scans in this period</h3><p>The chart will appear when a detection is persisted in the fourteen-day window.</p></div>
+      {% endif %}
+    </section>
+    <section class="data-panel" aria-labelledby="risk-distribution-heading">
+      <div class="panel-header"><div><p class="eyebrow">Decision record</p><h2 id="risk-distribution-heading">Risk distribution</h2></div></div>
+      {% set risk_total = risk_distribution.values()|sum %}
+      {% if risk_total %}
+        {% set risk_peak = risk_distribution.values()|max %}
+        <ul class="bar-chart" aria-label="Risk decisions by level or status">
+          {% for label, count in risk_distribution.items() %}
+            <li>
+              <span class="bar-chart__label">{{ label|replace('_', ' ')|title }}</span>
+              <span class="bar-chart__track" aria-hidden="true"><span style="width: {{ (count / risk_peak * 100)|round(1) }}%;{% if count == 0 %} display: none;{% endif %}"></span></span>
+              <span class="bar-chart__value">{{ count }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="empty-state empty-state-compact"><p class="eyebrow">No risk decisions</p><h3>No assessments are recorded</h3><p>The distribution will appear after the risk engine persists supported decisions.</p></div>
+      {% endif %}
+      <p class="panel-note">Risk levels are rule-engine decisions, not model confidence or statistical certainty.</p>
+    </section>
+  </div>
+
+  <div class="split-layout mt-4">
+    <section class="data-panel" aria-labelledby="recent-heading">
+      <div class="panel-header"><div><p class="eyebrow">Persisted evidence</p><h2 id="recent-heading">Recent detections</h2></div><a href="{{ url_for('commercial.detections') }}">View history</a></div>
+      {{ detection_table(recent_detections, 'Eight most recent persisted detections') }}
+    </section>
+    <div class="panel-stack">
+      <section class="data-panel" aria-labelledby="module-heading">
+        <div class="panel-header"><div><p class="eyebrow">Inference boundary</p><h2 id="module-heading">Detection modules</h2></div></div>
+        {% for key, module in module_statuses.items() %}
+          <div class="module-status-row">
+            <div><h3>{{ module.label }}</h3><p>{{ module.detail }}</p></div>
+            <span>{{ module.model or 'No registered model' }}</span>
+            <span>{{ module.version or 'No version' }}</span>
+            {{ status_badge(module.status) }}
+          </div>
+        {% endfor %}
+      </section>
+      {% if health_services_available %}
+        <section class="data-panel" aria-labelledby="service-heading">
+          <div class="panel-header"><div><p class="eyebrow">Runtime checks</p><h2 id="service-heading">Platform services</h2></div><a href="{{ url_for('commercial.system_health') }}">Full health</a></div>
+          <ul class="service-list service-list-detailed">
+            {% for service in health_services %}
+              <li><div><strong>{{ service.label }}</strong><span>{{ service.detail }}</span></div>{{ status_badge(service.status) }}</li>
+            {% endfor %}
+          </ul>
+        </section>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "commercial/base_commercial.html" %}
+{% block title %}Settings | DeepShield{% endblock %}
+{% block breadcrumb_label %}Settings{% endblock %}
+{% block workspace_content %}
+<section class="workspace-view" aria-labelledby="settings-title">
+  <header class="page-header"><div><p class="eyebrow">Safe configuration view</p><h1 id="settings-title">Settings</h1><p>Non-secret runtime configuration exposed by the application. Credentials, database locations, and secret keys are excluded.</p></div>{% if current_principal %}<span class="status-badge status-badge--neutral">{{ 'Platform' if current_principal.is_platform_admin else 'Tenant' }} view</span>{% endif %}</header>
+
+  {% if current_principal %}
+    <div class="notice" role="note">
+      <strong>Configuration scope:</strong>
+      {% if current_principal.is_platform_admin %}Platform runtime{% if current_principal.selected_organization_name %}; tenant context {{ current_principal.selected_organization_name }} does not change these application-level values{% endif %}.{% else %}Tenant workspace for {{ current_principal.organization_name }}; the values below are application-level boundaries, not organization policy controls.{% endif %}
+    </div>
+  {% endif %}
+
+  {% if not settings_controls_available %}<div class="notice notice--warning" role="status"><strong>Read-only configuration.</strong> {{ settings_unavailable_reason }}{% if can('settings.manage') %} Your role permits future settings management, but no persistent write route is available in this deployment.{% endif %}</div>{% endif %}
+
+  <div class="definition-grid">
+    <section class="data-panel" aria-labelledby="platform-settings-heading">
+      <div class="panel-header"><div><p class="eyebrow">Platform contract</p><h2 id="platform-settings-heading">Environment and API</h2></div></div>
+      <dl class="detail-list">
+        <div><dt>Environment</dt><dd>{{ safe_settings.environment }}</dd></div>
+        <div><dt>API base path</dt><dd><code>{{ safe_settings.api_base_path }}</code></dd></div>
+        <div><dt>API authentication header</dt><dd><code>{{ safe_settings.api_key_header }}</code></dd></div>
+        <div><dt>Risk strategy version</dt><dd>{{ safe_settings.risk_strategy_version }}</dd></div>
+      </dl>
+    </section>
+    <section class="data-panel" aria-labelledby="media-settings-heading">
+      <div class="panel-header"><div><p class="eyebrow">Intake boundaries</p><h2 id="media-settings-heading">Media constraints</h2></div></div>
+      <dl class="detail-list">
+        <div><dt>Audio maximum upload</dt><dd>{{ safe_settings.audio_max_upload_bytes }} bytes</dd></div>
+        <div><dt>Allowed audio extensions</dt><dd>{{ safe_settings.allowed_audio_extensions|join(', ')|upper }}</dd></div>
+        <div><dt>Video maximum upload</dt><dd>{{ safe_settings.video_max_upload_bytes }} bytes</dd></div>
+        <div><dt>Video maximum duration</dt><dd>{{ safe_settings.video_max_duration_seconds }} seconds</dd></div>
+        <div><dt>Allowed video extensions</dt><dd>{{ safe_settings.allowed_video_extensions|join(', ')|upper }}</dd></div>
+      </dl>
+    </section>
+  </div>
+
+  <section class="unavailable-state mt-4" aria-labelledby="settings-controls-title">
+    <div><p class="eyebrow">Control boundary</p><h2 id="settings-controls-title">Persistent policy controls are unavailable</h2><p>{{ settings_unavailable_reason }}</p></div>
+    <dl class="unavailable-state__facts"><div><dt>Write controls</dt><dd>Not implemented</dd></div><div><dt>Secret values</dt><dd>Never displayed</dd></div><div><dt>Configuration source</dt><dd>Application runtime</dd></div></dl>
+  </section>
+</section>
+{% endblock %}

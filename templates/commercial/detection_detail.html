@@ -1,0 +1,75 @@
+{% extends "commercial/base_commercial.html" %}
+{% from "commercial/partials/workspace_components.html" import status_badge %}
+{% block title %}Detection {{ detection.scan_id }} | DeepShield{% endblock %}
+{% block breadcrumb_label %}Detection Detail{% endblock %}
+{% block workspace_content %}
+<article class="workspace-view" aria-labelledby="detection-detail-title">
+  <header class="page-header">
+    <div><p class="eyebrow">Persisted detection evidence</p><h1 id="detection-detail-title">{{ detection.scan_id }}</h1><p>Recorded workflow state, module evidence, risk decision, and audit activity. No missing evidence is inferred.</p></div>
+    {{ status_badge(detection.status) }}
+  </header>
+
+  <div class="split-layout detail-layout">
+    <section class="data-panel" aria-labelledby="record-heading">
+      <div class="panel-header"><div><p class="eyebrow">Detection record</p><h2 id="record-heading">Record details</h2></div></div>
+      <dl class="detail-list">
+        <div><dt>Scan ID</dt><dd>{{ detection.scan_id }}</dd></div>
+        <div><dt>Created</dt><dd><time datetime="{{ detection.created_at.isoformat() }}">{{ detection.created_at.strftime('%Y-%m-%d %H:%M') }}</time></dd></div>
+        <div><dt>Organization</dt><dd>{{ organization.name if organization else 'Organization record unavailable' }}</dd></div>
+        <div><dt>Organization slug</dt><dd>{{ organization.slug if organization else 'Not recorded' }}</dd></div>
+        <div><dt>Media type</dt><dd>{{ detection.media_type|upper }}</dd></div>
+        <div><dt>Detection status</dt><dd>{{ status_badge(detection.status) }}</dd></div>
+        <div><dt>Assigned analyst</dt><dd>{{ assigned_analyst or 'Not assigned' }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="data-panel" aria-labelledby="risk-heading">
+      <div class="panel-header"><div><p class="eyebrow">Rule-engine decision</p><h2 id="risk-heading">Risk assessment</h2></div>{% if risk_assessment %}{{ status_badge(risk_assessment.status) }}{% endif %}</div>
+      {% if risk_assessment %}
+        <dl class="detail-list">
+          <div><dt>Risk level</dt><dd>{{ status_badge(risk_assessment.level or 'NOT ASSIGNED') }}</dd></div>
+          <div><dt>Risk score</dt><dd>{{ risk_assessment.score if risk_assessment.score is not none else 'Not produced' }}</dd></div>
+          <div><dt>Decision status</dt><dd>{{ risk_assessment.status|replace('_', ' ')|title }}</dd></div>
+          <div><dt>Strategy version</dt><dd>{{ risk_assessment.strategy_version }}</dd></div>
+        </dl>
+        <p class="panel-note">This rule-engine decision is distinct from every module classification and confidence value below.</p>
+      {% else %}
+        <div class="empty-state empty-state-compact"><p class="eyebrow">No decision record</p><h3>Risk assessment not present</h3><p>No risk level, score, or clearance can be inferred.</p></div>
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="data-panel mt-4" aria-labelledby="module-evidence-heading">
+    <div class="panel-header"><div><p class="eyebrow">Inference evidence</p><h2 id="module-evidence-heading">Module analyses</h2></div><span>{{ module_analyses|length }} record{{ '' if module_analyses|length == 1 else 's' }}</span></div>
+    {% if module_analyses %}
+      <div class="table-scroll">
+        <table class="ds-table">
+          <caption class="visually-hidden">Persisted module analyses for this detection</caption>
+          <thead><tr><th scope="col">Module</th><th scope="col">Available</th><th scope="col">Analysis status</th><th scope="col">Model classification</th><th scope="col">Model confidence</th><th scope="col">Model version</th></tr></thead>
+          <tbody>{% for analysis in module_analyses %}<tr><td>{{ analysis.module_type|replace('_', ' ')|title }}</td><td>{{ 'Yes' if analysis.available else 'No' }}</td><td>{{ status_badge(analysis.status) }}</td><td>{{ analysis.outcome|replace('_', ' ')|title if analysis.outcome else 'Not produced' }}</td><td>{{ ('%.1f%%'|format(analysis.confidence * 100)) if analysis.confidence is not none else 'Not produced' }}</td><td>{{ analysis.model_version or 'Not recorded' }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+      <p class="evidence-note">Confidence is a model-specific output, not a statement of identity, authenticity, fraud, or real-world certainty.</p>
+    {% else %}
+      <div class="empty-state"><p class="eyebrow">No inference evidence</p><h3>No module analyses were recorded</h3><p>The detection status must not be interpreted as a model classification.</p></div>
+    {% endif %}
+  </section>
+
+  <div class="split-layout mt-4">
+    <section class="data-panel" aria-labelledby="model-reference-heading">
+      <div class="panel-header"><div><p class="eyebrow">Registry references</p><h2 id="model-reference-heading">Matched model versions</h2></div></div>
+      {% if registered_models %}
+        <div class="table-scroll"><table class="ds-table"><caption class="visually-hidden">Registered models matching module evidence</caption><thead><tr><th scope="col">Model</th><th scope="col">Type</th><th scope="col">Version</th><th scope="col">Registry status</th></tr></thead><tbody>{% for model in registered_models %}<tr><td>{{ model.model_name }}</td><td>{{ model.model_type|title }}</td><td>{{ model.version }}</td><td>{{ status_badge(model.status) }}</td></tr>{% endfor %}</tbody></table></div>
+      {% else %}
+        <div class="empty-state empty-state-compact"><p class="eyebrow">No registry match</p><h3>No matching model record</h3><p>Module evidence may refer to a version that is not present in the registry.</p></div>
+      {% endif %}
+    </section>
+    <section class="data-panel" aria-labelledby="timeline-heading">
+      <div class="panel-header"><div><p class="eyebrow">Recorded sequence</p><h2 id="timeline-heading">Activity timeline</h2></div></div>
+      <ol class="event-list">
+        {% for item in activity_timeline %}<li><time datetime="{{ item.timestamp.isoformat() if item.timestamp else '' }}">{{ item.timestamp.strftime('%Y-%m-%d %H:%M') if item.timestamp else 'Time not recorded' }}</time><span>{{ item.event_type|replace('_', ' ')|title }} · {{ item.actor_type|replace('_', ' ')|title }}{% if item.actor_id %} {{ item.actor_id }}{% endif %}</span></li>{% endfor %}
+      </ol>
+    </section>
+  </div>
+</article>
+{% endblock %}

@@ -15,6 +15,7 @@ from werkzeug.utils import secure_filename
 
 from app.extensions import db
 from app.models import AuditLog, DetectionResult
+from app.security.csrf import csrf_protected
 from app.services.audio_detection import AudioDetectionService
 from app.utils.file_validation import is_allowed_audio_file
 
@@ -23,10 +24,14 @@ detection_bp = Blueprint("detection", __name__)
 
 @detection_bp.get("/")
 def upload_form():
-    return render_template("detect.html")
+    return render_template(
+        "detect.html",
+        model_available=Path(current_app.config["MODEL_PATH"]).is_file(),
+    )
 
 
 @detection_bp.post("/")
+@csrf_protected
 def analyze_audio():
     audio_file = request.files.get("audio_file")
     if not isinstance(audio_file, FileStorage) or audio_file.filename == "":

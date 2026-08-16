@@ -32,17 +32,24 @@ class AdminUser(db.Model):
     username = db.Column(db.String(80), unique=True, nullable=False, index=True)
     email = db.Column(db.String(255), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
-    role = db.Column(db.String(32), nullable=False, default="admin")
+    role = db.Column(db.String(32), nullable=False, default="platform_admin")
     is_active = db.Column(db.Boolean, nullable=False, default=True)
+    auth_version = db.Column(db.Integer, nullable=False, default=1)
     created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     last_login = db.Column(db.DateTime, nullable=True)
     audit_logs = db.relationship("AuditLog", back_populates="admin", lazy=True)
 
     def set_password(self, password: str) -> None:
+        had_password = bool(self.password_hash)
         self.password_hash = generate_password_hash(password)
+        if had_password:
+            self.invalidate_sessions()
 
     def check_password(self, password: str) -> bool:
         return check_password_hash(self.password_hash, password)
+
+    def invalidate_sessions(self) -> None:
+        self.auth_version = (self.auth_version or 0) + 1
 
 
 class AuditLog(db.Model):
@@ -63,16 +70,52 @@ class Organization(db.Model):
     slug = db.Column(db.String(80), nullable=False, unique=True, index=True)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    __table_args__ = (
+        db.Index("uq_organizations_slug_ci", db.func.lower(slug), unique=True),
+    )
 
 
 class OrganizationUser(db.Model):
     __tablename__ = "organization_users"
     id = db.Column(db.Integer, primary_key=True)
     organization_id = db.Column(db.Integer, db.ForeignKey("organizations.id"), nullable=False, index=True)
+    full_name = db.Column(db.String(160), nullable=False, default="")
     email = db.Column(db.String(255), nullable=False)
-    role = db.Column(db.String(32), nullable=False, default="analyst")
+    password_hash = db.Column(db.String(255), nullable=True)
+    role = db.Column(db.String(32), nullable=False, default="read_only")
     is_active = db.Column(db.Boolean, nullable=False, default=True)
-    __table_args__ = (db.UniqueConstraint("organization_id", "email", name="uq_org_user_email"),)
+    setup_status = db.Column(db.String(32), nullable=False, default="invitation_pending")
+    auth_version = db.Column(db.Integer, nullable=False, default=1)
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    updated_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+    last_login_at = db.Column(db.DateTime, nullable=True)
+    organization = db.relationship("Organization", lazy="joined")
+    __table_args__ = (
+        db.UniqueConstraint("organization_id", "email", name="uq_org_user_email"),
+        db.Index(
+            "uq_org_user_email_ci",
+            organization_id,
+            db.func.lower(email),
+            unique=True,
+        ),
+    )
+
+    def set_password(self, password: str) -> None:
+        had_password = bool(self.password_hash)
+        self.password_hash = generate_password_hash(password)
+        if had_password:
+            self.invalidate_sessions()
+
+    def check_password(self, password: str) -> bool:
+        return bool(self.password_hash) and check_password_hash(self.password_hash, password)
+
+    def invalidate_sessions(self) -> None:
+        self.auth_version = (self.auth_version or 0) + 1
 
 
 class CommercialDetection(db.Model):
@@ -151,7 +194,7 @@ class ApiCredential(db.Model):
 class CommercialAuditLog(db.Model):
     __tablename__ = "commercial_audit_logs"
     id = db.Column(db.Integer, primary_key=True)
-    organization_id = db.Column(db.Integer, db.ForeignKey("organizations.id"), nullable=False, index=True)
+    organization_id = db.Column(db.Integer, db.ForeignKey("organizations.id"), nullable=True, index=True)
     actor_type = db.Column(db.String(32), nullable=False)
     actor_id = db.Column(db.String(80))
     event_type = db.Column(db.String(64), nullable=False, index=True)

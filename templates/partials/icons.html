@@ -1,0 +1,23 @@
+{% macro icon(name, class_name='icon') -%}
+<svg class="{{ class_name }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+  {% if name == 'overview' %}<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+  {% elif name == 'audio' %}<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M8 22h8"/>
+  {% elif name == 'video' %}<rect x="3" y="5" width="14" height="14" rx="2"/><path d="m17 10 4-2v8l-4-2z"/>
+  {% elif name == 'identity' %}<circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 11l2 2 4-4"/>
+  {% elif name == 'risk' %}<path d="M12 3 4 6v5c0 5.2 3.2 8.9 8 11 4.8-2.1 8-5.8 8-11V6l-8-3Z"/><path d="M12 8v5M12 17h.01"/>
+  {% elif name == 'detections' %}<path d="M8 6h13M8 12h13M8 18h13"/><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/>
+  {% elif name == 'case' %}<path d="M3 7h7l2 2h9v10H3z"/><path d="M3 7V5h7l2 2"/>
+  {% elif name == 'audit' %}<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h5M9 13h7M9 17h5"/>
+  {% elif name == 'api' %}<path d="m8 9-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/>
+  {% elif name == 'models' %}<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>
+  {% elif name == 'health' %}<path d="M3 12h4l2-5 4 10 2-5h6"/>
+  {% elif name == 'organization' %}<path d="M4 21V5l8-3 8 3v16M8 8h1M8 12h1M8 16h1M15 8h1M15 12h1M15 16h1M10 21v-3h4v3"/>
+  {% elif name == 'users' %}<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 7a3 3 0 0 1 0 6M18 16a5 5 0 0 1 3 4"/>
+  {% elif name == 'settings' %}<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/>
+  {% elif name == 'search' %}<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>
+  {% elif name == 'arrow' %}<path d="M5 12h14M14 7l5 5-5 5"/>
+  {% elif name == 'upload' %}<path d="M12 16V4M7 9l5-5 5 5M4 15v5h16v-5"/>
+  {% elif name == 'lock' %}<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+  {% else %}<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>{% endif %}
+</svg>
+{%- endmacro %}

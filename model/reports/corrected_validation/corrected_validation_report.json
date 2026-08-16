@@ -1,0 +1,230 @@
+{
+  "report_version": "corrected-validation-v1",
+  "created_at_utc": "2026-08-16T21:29:37.789071+00:00",
+  "validation_basis": "ASVspoof 2019 LA DEVELOPMENT",
+  "independent_external_test": "NOT YET PERFORMED",
+  "production_model": "NOT YET DEPLOYED",
+  "positive_class": "fake / spoof / deepfake",
+  "negative_class": "real / bona-fide",
+  "binary_target": {
+    "fake": 1,
+    "real": 0
+  },
+  "validation_data": {
+    "feature_cache": "dataset/manifests/feature_cache/deepshield-classical-v1",
+    "feature_schema": "deepshield-classical-v1",
+    "feature_count": 424,
+    "samples": 24844,
+    "class_counts": {
+      "real": 2548,
+      "fake": 22296
+    }
+  },
+  "original_evidence": [
+    {
+      "path": "model/reports/asvspoof2019_la_validation_report.json",
+      "sha256": "8fd20cab904f1dd3a0263fb9397c2a6e61e5b2d2077b716548c03c2e685916e4",
+      "preserved": true
+    },
+    {
+      "path": "model/reports/asvspoof2019_la_validation_metrics.csv",
+      "sha256": "4b1daa75d01acfdbd73801ecfea69fb9218da191f5f3b0a324e0f5c8127d2ffb",
+      "preserved": true
+    }
+  ],
+  "defect_corrected": "The original evaluator selected P(fake) but passed encoded labels where class 1 meant real to ROC-AUC, and interpreted confusion cells without semantic orientation.",
+  "models": {
+    "SVM": {
+      "artifact": {
+        "path": "model/candidates/asvspoof2019_la_svm.joblib",
+        "size_bytes": 24131562,
+        "sha256": "5b044c521d2c12ae0064cec70dade130be572f2da36833e3e3853375715bdb5e",
+        "model_type": "svm",
+        "model_version": "1.0",
+        "feature_schema": "deepshield-classical-v1",
+        "feature_count": 424,
+        "encoded_class_order": [
+          0,
+          1
+        ],
+        "semantic_class_order": [
+          "fake",
+          "real"
+        ],
+        "positive_probability_column": 0,
+        "dataset_version": "asvspoof2019_la_train_dev",
+        "random_seed": 42
+      },
+      "metrics": {
+        "Model": "SVM",
+        "Positive_Class": "fake",
+        "Negative_Class": "real",
+        "Probability_Class_Order": "0|1",
+        "Positive_Probability_Column": 0,
+        "Accuracy": 0.9807,
+        "Precision": 0.9903,
+        "Recall": 0.9882,
+        "F1": 0.9892,
+        "Macro_Precision": 0.9443,
+        "Macro_Recall": 0.9517,
+        "Macro_F1": 0.948,
+        "Weighted_Precision": 0.9809,
+        "Weighted_Recall": 0.9807,
+        "Weighted_F1": 0.9808,
+        "ROC_AUC": 0.9954,
+        "Average_Precision": 0.9995,
+        "Real_Precision": 0.8983,
+        "Real_Recall": 0.9152,
+        "Real_F1": 0.9067,
+        "Real_Support": 2548,
+        "Fake_Precision": 0.9903,
+        "Fake_Recall": 0.9882,
+        "Fake_F1": 0.9892,
+        "Fake_Support": 22296,
+        "TN": 2332,
+        "FP": 216,
+        "FN": 264,
+        "TP": 22032,
+        "Fake_False_Negatives": 264,
+        "Fake_False_Negative_Rate": 0.0118,
+        "Real_False_Positives": 216,
+        "Real_False_Positive_Rate": 0.0848,
+        "Deepfake_Recall": 0.9882,
+        "False_Positives": 216.0,
+        "False_Negatives": 264.0
+      },
+      "confusion_matrix": {
+        "orientation": [
+          [
+            "TN",
+            "FP"
+          ],
+          [
+            "FN",
+            "TP"
+          ]
+        ],
+        "labels": [
+          "real",
+          "fake"
+        ],
+        "values": [
+          [
+            2332,
+            216
+          ],
+          [
+            264,
+            22032
+          ]
+        ]
+      },
+      "timing": {
+        "validation_inference_and_evaluation_seconds": 444.91274860000703,
+        "method": "Wall-clock evaluate_model_details over all 24,844 development vectors; includes predict_proba, predict, and metric aggregation.",
+        "training_seconds": null,
+        "training_time_status": "NOT AVAILABLE"
+      }
+    },
+    "Random Forest": {
+      "artifact": {
+        "path": "model/candidates/asvspoof2019_la_random_forest.joblib",
+        "size_bytes": 34904660,
+        "sha256": "652d5b5809f4110d6f678eefeb2040d95700536af8222c41ce12acf53d887dab",
+        "model_type": "random_forest",
+        "model_version": "1.0",
+        "feature_schema": "deepshield-classical-v1",
+        "feature_count": 424,
+        "encoded_class_order": [
+          0,
+          1
+        ],
+        "semantic_class_order": [
+          "fake",
+          "real"
+        ],
+        "positive_probability_column": 0,
+        "dataset_version": "asvspoof2019_la_train_dev",
+        "random_seed": 42
+      },
+      "metrics": {
+        "Model": "Random Forest",
+        "Positive_Class": "fake",
+        "Negative_Class": "real",
+        "Probability_Class_Order": "0|1",
+        "Positive_Probability_Column": 0,
+        "Accuracy": 0.9602,
+        "Precision": 0.9632,
+        "Recall": 0.9937,
+        "F1": 0.9782,
+        "Macro_Precision": 0.9433,
+        "Macro_Recall": 0.8306,
+        "Macro_F1": 0.8766,
+        "Weighted_Precision": 0.9591,
+        "Weighted_Recall": 0.9602,
+        "Weighted_F1": 0.9573,
+        "ROC_AUC": 0.987,
+        "Average_Precision": 0.9985,
+        "Real_Precision": 0.9235,
+        "Real_Recall": 0.6676,
+        "Real_F1": 0.7749,
+        "Real_Support": 2548,
+        "Fake_Precision": 0.9632,
+        "Fake_Recall": 0.9937,
+        "Fake_F1": 0.9782,
+        "Fake_Support": 22296,
+        "TN": 1701,
+        "FP": 847,
+        "FN": 141,
+        "TP": 22155,
+        "Fake_False_Negatives": 141,
+        "Fake_False_Negative_Rate": 0.0063,
+        "Real_False_Positives": 847,
+        "Real_False_Positive_Rate": 0.3324,
+        "Deepfake_Recall": 0.9937,
+        "False_Positives": 847.0,
+        "False_Negatives": 141.0
+      },
+      "confusion_matrix": {
+        "orientation": [
+          [
+            "TN",
+            "FP"
+          ],
+          [
+            "FN",
+            "TP"
+          ]
+        ],
+        "labels": [
+          "real",
+          "fake"
+        ],
+        "values": [
+          [
+            1701,
+            847
+          ],
+          [
+            141,
+            22155
+          ]
+        ]
+      },
+      "timing": {
+        "validation_inference_and_evaluation_seconds": 1.5983196999877691,
+        "method": "Wall-clock evaluate_model_details over all 24,844 development vectors; includes predict_proba, predict, and metric aggregation.",
+        "training_seconds": null,
+        "training_time_status": "NOT AVAILABLE"
+      }
+    }
+  },
+  "recommendation": "RECOMMENDED FOR PRODUCTION REVIEW: SVM",
+  "recommendation_is_deployment_authorization": false,
+  "limitations": [
+    "Development validation is not an independent external test.",
+    "Training time was not recoverable from logs or metadata.",
+    "Default fitted decision behavior was evaluated; thresholds were not tuned.",
+    "Validation timing includes minor metric aggregation overhead."
+  ]
+}
